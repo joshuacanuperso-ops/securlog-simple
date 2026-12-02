@@ -84,7 +84,7 @@ a[data-a]{display:inline-block;padding:6px 5px}
 <script>setTimeout(()=>{const l=document.getElementById('ld');if(l)l.innerHTML='Impossible de démarrer SecurLog. Vérifiez la connexion Internet et que la page est ouverte en https.'},8000)</script>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,getDoc,getDocs,getDocsFromCache,setDoc,addDoc,updateDoc,collection,query,where,orderBy,limit,serverTimestamp,Timestamp,arrayUnion,arrayRemove,writeBatch,getCountFromServer,enableNetwork,disableNetwork,waitForPendingWrites,onSnapshot,getDocsFromServer} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,getDoc,getDocs,getDocsFromCache,setDoc,addDoc,updateDoc,collection,query,where,orderBy,limit,serverTimestamp,Timestamp,arrayUnion,arrayRemove,writeBatch,getCountFromServer,enableNetwork,disableNetwork,waitForPendingWrites,onSnapshot,getDocsFromServer,deleteDoc} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 const firebaseConfig={apiKey:"AIzaSyAFyA-8QK5zgY4UtcUCbZmvBj7aFKKx6yE",authDomain:"securlog-v2.firebaseapp.com",projectId:"securlog-v2",storageBucket:"securlog-v2.firebasestorage.app",messagingSenderId:"1053944689593",appId:"1:1053944689593:web:fb9d2b206d315bf4d4fc68"};
 // ====== COMPTE ADMINISTRATEUR : modifiez ici l'identifiant et le mot de passe AVANT la première connexion ======
 const ADMIN={id:'admin',password:'1234',name:'Administrateur'};
@@ -255,7 +255,7 @@ async function check(id,pw){
   return{u};
 }
 function login(msg='',auto=false){
-  me=null;document.body.className='';if(unHelp){unHelp();unHelp=null}if(wid!=null){navigator.geolocation.clearWatch(wid);wid=null}document.body.innerHTML=`<div class=lg><img src="${LOGO}" alt=SecurLog><form id=f class=card><h3>Connexion</h3><p class=w id=er>${esc(msg)}</p>
+  me=null;stopPlan();document.body.className='';if(unHelp){unHelp();unHelp=null}if(wid!=null){navigator.geolocation.clearWatch(wid);wid=null}document.body.innerHTML=`<div class=lg><img src="${LOGO}" alt=SecurLog><form id=f class=card><h3>Connexion</h3><p class=w id=er>${esc(msg)}</p>
   <input name=e placeholder="Identifiant" autocomplete=username autocapitalize=none required>
   <div class=pw><input name=p id=p type=password placeholder="Mot de passe" autocomplete=current-password required><a id=sh>👁</a></div>
   <button class=big id=go>Se connecter</button>${PK_OK?'<button type=button class="s big" id=pkb style="margin-top:8px">🔐 Se connecter avec une clé d\'accès</button>':'<p class=m style="margin-top:8px">🔐 Clé d\'accès : disponible seulement depuis l\'adresse https du site (pas depuis un fichier de l\'ordinateur).</p>'}<p class=m id=hl style="margin-top:12px"><a id=help style="color:var(--b);cursor:pointer;text-decoration:underline">🆘 Besoin d\'aide ? Prévenir un administrateur</a></p></form></div>`;
@@ -279,7 +279,7 @@ function login(msg='',auto=false){
       er(e.code=='permission-denied'?'Accès refusé : publiez les règles Firestore (fichier firestore.rules)':e.code=='timeout'?'Le serveur ne répond pas. Vérifiez Internet, que la base Firestore est créée dans Firebase et que les règles sont publiées.':!navigator.onLine?'Pas de réseau (la première connexion sur cet appareil nécessite Internet)':e.code=='unavailable'?'Ces identifiants ne correspondent pas au compte admin du code (admin / 1234), donc l\'application a cherché le compte dans la base Firebase, qui ne répond pas. Pour l\'admin, retapez exactement : admin et 1234.':'Erreur : '+(e.code||e.message))}};
 }
 function start(id,u){
-  me={id,...u};shell();go('dash');settle();
+  me={id,...u};shell();watchPlan();go('dash');settle();
   if(me.role=='admin'){watchHelp();if('Notification' in window&&Notification.permission=='default'&&!localStorage.sl_ntask)setTimeout(()=>{try{localStorage.sl_ntask='1'}catch(e){}if(confirm('Recevoir une notification quand un agent demande de l\'aide ?'))Notification.requestPermission()},5000)}
   if(justLogged){justLogged=false;
     if(PK_OK&&!localStorage.sl_pk&&!localStorage.sl_pkask)setTimeout(async()=>{try{localStorage.sl_pkask='1'}catch(e){}
@@ -296,15 +296,15 @@ async function boot(){
 }
 async function logout(){
   if((pend||hold)&&!confirm('Des données ne sont pas encore synchronisées. Se déconnecter quand même ?'))return;
-  sessionStorage.removeItem('sl_sess');login();
+  sessionStorage.removeItem('sl_sess');try{localStorage.removeItem('sl_plan')}catch(e){}login();
 }
-const IC={dash:'<path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/>',map:'<path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',ev:'<path d="M5 3h11l3 3v15H5z"/><path d="M9 9h6M9 13h6M9 17h4"/>',ex:'<path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/>',ro:'<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h3v3h-6z"/>',si:'<path d="M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3"/>',ag:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5a3.5 3.5 0 0 1 0 6.5M18 14.5c2.200.8 3.500 2.700 3.500 5.500"/>',plus:'<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.500"/>',pw:'<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8m-3 3 3 3"/>',pk:'<path d="M6 11V9a6 6 0 0 1 12 0v2M5 11h14v10H5zM12 15v2"/>',lo:'<path d="M10 4H4v16h6M9 12h11m-4-4 4 4-4 4"/>'};
+const IC={pl:'<path d="M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M8 14h3M14 14h2"/>',dash:'<path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/>',map:'<path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',ev:'<path d="M5 3h11l3 3v15H5z"/><path d="M9 9h6M9 13h6M9 17h4"/>',ex:'<path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/>',ro:'<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h3v3h-6z"/>',si:'<path d="M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3"/>',ag:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5a3.5 3.5 0 0 1 0 6.5M18 14.5c2.200.8 3.500 2.700 3.500 5.500"/>',plus:'<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.500"/>',pw:'<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8m-3 3 3 3"/>',pk:'<path d="M6 11V9a6 6 0 0 1 12 0v2M5 11h14v10H5zM12 15v2"/>',lo:'<path d="M10 4H4v16h6M9 12h11m-4-4 4 4-4 4"/>'};
 const ico=k=>`<svg class=i viewBox="0 0 24 24" aria-hidden=true>${IC[k]}</svg>`;
 const inRound=()=>{try{return Object.keys(JSON.parse(localStorage.sl_runs||'{}')).some(k=>k.startsWith(me.id+'|'))}catch(e){return false}};   // jamais de déconnexion automatique pendant une ronde
 const idleReset=()=>{clearTimeout(idle);if(me)idle=setTimeout(()=>{if(!me)return;if(inRound())return idleReset();sessionStorage.removeItem('sl_sess');login('Déconnecté pour inactivité')},30*60e3)};
 ['click','keydown','touchstart'].forEach(e=>addEventListener(e,idleReset));
 function shell(){
-  const nav=me.role=='admin'?[['dash','Accueil'],['ev','Main courante'],['map','Carte'],['ex','Export'],['ro','Rondes & QR'],['si','Sites'],['ag','Agents']]:[['dash','Accueil'],['ev','Main courante'],['ro','Rondes']];
+  const nav=me.role=='admin'?[['dash','Accueil'],['ev','Main courante'],['pl','Planning'],['map','Carte'],['ex','Export'],['ro','Rondes & QR'],['si','Sites'],['ag','Agents']]:[['dash','Accueil'],['pl','Planning'],['ev','Main courante'],['ro','Rondes']];
   const plus=nav.length>5;document.body.className='app';
   document.body.innerHTML=`<header><img src="${ICON}" alt=""><b>${esc(me.name||me.id)}<span class=m>${me.role=='admin'?'Administrateur':'Agent'}</span></b><span id=sb class=m></span><button class="s ib" id=pw title="Changer mon mot de passe" aria-label="Changer mon mot de passe">${ico('pw')}</button><button class="s ib" id=pk title="Clés d'accès" aria-label="Clés d'accès">${ico('pk')}</button><button class="s ib" id=lo title="Se déconnecter" aria-label="Se déconnecter">${ico('lo')}</button></header>
   <nav class="${plus?'plus':''}" aria-label="Menu">${nav.map(([v,l],i)=>`<button data-v=${v} class="${plus&&i>3?'x':''}">${ico(v)}<span>${l}</span></button>`).join('')}${plus?`<button class=more data-more=1 aria-expanded=false>${ico('plus')}<span>Plus</span></button>`:''}</nav><div id=hb></div><main id=v></main>`;
@@ -359,6 +359,11 @@ async function EV(){
     evs.sort((a,b)=>tm(b.occurredAt)-tm(a.occurredAt));
   }
   const sites=admin?(await rows(collection(db,'sites'))).filter(s=>s.active!==false).sort((a,b)=>(a.name||'').localeCompare(b.name||'')):await mySites();
+  try{const rc=collection(db,'runs');let rr=[];
+    if(admin)rr=await rows(query(rc,orderBy('startedAt','desc'),limit(300)));
+    else{rr=await rows(query(rc,where('agentId','==',me.id),limit(300)));if(me.permissions?.viewSiteEvents)for(const s of me.siteIds||[])try{(await rows(query(rc,where('siteId','==',s),limit(200)))).forEach(x=>{if(!rr.find(y=>y.id==x.id))rr.push(x)})}catch(e){}}
+    const rn={};if(rr.some(r=>!r.roundName))for(const s of sites)(await rows(query(collection(db,'rounds'),where('siteId','==',s.id)))).forEach(r=>rn[r.id]=r.name);
+    const sn=Object.fromEntries(sites.map(s=>[s.id,s.name]));evs.push(...rr.filter(rT1).map(r=>runEntry(r,rn,sn)));evs.sort((a,b)=>tm(b.occurredAt)-tm(a.occurredAt))}catch(e){}
   const cl=Object.fromEntries(CATS),F={q:'',site:'',cat:'',prio:'',st:'',ag:'',per:'all'};let shown=30;
   const uniq=(k,n)=>{const m=new Map();evs.forEach(e=>e[k]&&m.set(e[k],e[n]||e[k]));return[...m].sort((a,b)=>String(a[1]).localeCompare(String(b[1])))};
   const now0=new Date();
@@ -382,7 +387,7 @@ async function EV(){
   <div id=l></div>`;
   const perOk=e=>{if(F.per=='all')return true;const t=tm(e.occurredAt);return F.per=='today'?t>=new Date().setHours(0,0,0,0):t>=Date.now()-(+F.per)*864e5};
   const flt=()=>{const k=F.q.toLowerCase();return evs.filter(e=>(!k||JSON.stringify([e.number,e.description,e.actions,e.categoryOther,e.location,cl[e.category],e.authorName,e.siteName]).toLowerCase().includes(k))&&(!F.site||e.siteId==F.site)&&(!F.cat||e.category==F.cat)&&(!F.prio||e.priority==F.prio)&&(!F.st||e.status==F.st)&&(!F.ag||e.authorId==F.ag)&&perOk(e))};
-  const card=e=>{const d=dt(e.occurredAt),c=dt(e.enteredAt||e.createdAt),late=c&&d&&c-d>10*60e3;
+  const card=e=>{if(e.kind=='run')return runCard(e);const d=dt(e.occurredAt),c=dt(e.enteredAt||e.createdAt),late=c&&d&&c-d>10*60e3;
     return `<div class="card ev" style="border-left:5px solid ${PCOL[e.priority]||PCOL.normale}">
     <div><span class=bd style="background:#16294d">${esc(cl[e.category]||e.category)}${e.categoryOther?' : '+esc(e.categoryOther):''}</span><span class=bd style="background:${PCOL[e.priority]||PCOL.normale}">${esc(e.priority)}</span><span class=bd style="background:${SCOL[e.status]||'#16294d'};color:#000">${esc(STL[e.status]||e.status)}</span>${e._p?'<span class=w> ⏳ en attente de synchronisation</span>':''}${e.wasOffline?'<span class=w> · saisi hors ligne</span>':''}</div>
     <div style="margin:6px 0"><b>${esc(e.number)}</b> · ${d?d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):''}${late?` <span class=m>(saisi le ${fmt(e.enteredAt||e.createdAt)})</span>`:''}</div>
@@ -391,7 +396,7 @@ async function EV(){
     ${e.actions?`<p class=m style="white-space:pre-wrap"><b>Mesures prises :</b> ${esc(e.actions)}</p>`:''}
     <div class=r style="align-items:center"><button class=s data-h="${e.id}" style="flex:0;white-space:nowrap">${e.photoCount?'📷 '+e.photoCount+' photo'+(e.photoCount>1?'s':'')+' · h':'🕘 H'}istorique</button>${admin?`<select data-ev="${e.id}" data-old="${e.status}" style="width:auto;flex:0">${opt(Object.entries(STL),e.status)}</select>`:''}</div><div id="h${e.id}"></div></div>`};
   const draw=()=>{const L=flt(),t0=new Date().setHours(0,0,0,0);
-    $('#st').innerHTML=[[evs.filter(e=>e.status!='clos').length,'À suivre (non clos)'],[evs.filter(e=>(e.priority=='haute'||e.priority=='critique')&&e.status!='clos').length,'Haute / critique'],[evs.filter(e=>tm(e.occurredAt)>=t0).length,"Aujourd'hui"],[L.length,'Affichées']].map(([n,l])=>`<div class=card style="margin:0"><div class=k>${n}</div><div class=m>${l}</div></div>`).join('');
+    $('#st').innerHTML=[[evs.filter(e=>e.kind!='run'&&e.status!='clos').length,'À suivre (non clos)'],[evs.filter(e=>(e.priority=='haute'||e.priority=='critique')&&e.status!='clos').length,'Haute / critique'],[evs.filter(e=>tm(e.occurredAt)>=t0).length,"Aujourd'hui"],[L.length,'Affichées']].map(([n,l])=>`<div class=card style="margin:0"><div class=k>${n}</div><div class=m>${l}</div></div>`).join('');
     let h='',last='';L.slice(0,shown).forEach(e=>{const d=dt(e.occurredAt),k=d?dayLabel(d):'';if(k!=last){h+=`<div class=dh>${esc(k)}</div>`;last=k}h+=card(e)});
     $('#l').innerHTML=(h||'<p class=m>Aucune entrée.</p>')+(L.length>shown?`<button class=s data-more=1 style="width:100%">Afficher plus (${L.length-shown})</button>`:'')};
   const hist=async id=>{const p=document.getElementById('h'+id),e=evs.find(x=>x.id==id);if(!p||!e)return;if(p.innerHTML){p.innerHTML='';return}
@@ -404,6 +409,7 @@ async function EV(){
   $('#l').onclick=e=>{const d=e.target.dataset;if(e.target.className=='pho')return viewImg(e.target.src);
     if(d.more){shown+=30;draw()}
     if(d.h)hist(d.h);
+    if(d.rn)runDetail(evs.find(x=>x.id==d.rn));
     if(d.na){const i=[...$('#l').querySelectorAll('[data-nt]')].find(x=>x.dataset.nt==d.na),t=i?.value.trim();if(!t)return;
       W(addDoc(collection(db,'events',d.na,'history'),{by:me.id,byName:me.name||'',at:serverTimestamp(),atClient:Timestamp.fromDate(new Date()),note:t}));toast('Complément ajouté');
       const p=document.getElementById('h'+d.na);p.innerHTML='';setTimeout(()=>hist(d.na),500)}};
@@ -480,15 +486,15 @@ async function exportView(){
   $('#v').innerHTML=`<h2 class=vt>Export Word</h2><form id=f><div class=card><h3>Période</h3><div class=r><label class=m>Du<input type=datetime-local id=d1 value="${day(-29)}" required></label><label class=m>Au<input type=datetime-local id=d2 value="${day(0,1)}" required></label></div>
     <div><button type=button class=s data-d=0>Aujourd'hui</button><button type=button class=s data-d=6>7 jours</button><button type=button class=s data-d=29>30 jours</button><button type=button class=s data-d=m>Mois dernier</button></div></div>
     <div class=card><h3>Agents</h3><label><input type=checkbox id=all checked> Tous les agents et administrateurs</label><div class=ags id=as hidden>${us.map(u=>`<label><input type=checkbox name=a value="${esc(u.id)}"> ${esc(u.name||u.id)}${u.active?'':' (désactivé)'}</label>`).join('')}</div></div>
-    <div class=card><h3>Contenu</h3><div class=r><label class=m>Site<select id=xs><option value="">Tous les sites</option>${opt(ss.map(s=>[s.id,s.name]))}</select></label><label class=m>Regrouper par<select id=gr><option value=agent>Agent</option><option value=site>Site</option><option value=jour>Jour</option></select></label></div>
-    <label><input type=checkbox id=hi2 checked> Inclure les changements de statut et les compléments</label><label><input type=checkbox id=xp checked> Inclure les photos</label></div>
+    <div class=card><h3>Contenu</h3><div class=r><label class=m>Site<select id=xs><option value="">Tous les sites</option>${opt(ss.map(s=>[s.id,s.name]))}</select></label><label class=m>Regrouper par<select id=gr><option value=jour>Date et horaire</option><option value=agent>Agent</option><option value=site>Site</option></select></label></div>
+    <label><input type=checkbox id=hi2 checked> Inclure les changements de statut et les compléments</label><label><input type=checkbox id=xp checked> Inclure les photos</label><label><input type=checkbox id=xr checked> Inclure les rondes</label></div>
     <p class=w id=xe role=alert></p><button class=big id=xb>Générer le document Word</button></form>`;
   $('#all').onchange=e=>{$('#as').hidden=e.target.checked};
   $('#v').onchange=null;
   $('#v').onclick=e=>{const d=e.target.dataset?.d;if(d==null)return;
     if(d=='m'){const n=new Date(),a=new Date(n.getFullYear(),n.getMonth()-1,1),z=new Date(n.getFullYear(),n.getMonth(),0,23,59);$('#d1').value=lci(a);$('#d2').value=lci(z)}else{$('#d1').value=day(-d);$('#d2').value=day(0,1)}};
   $('#f').onsubmit=async e=>{e.preventDefault();const er=t=>{const x=$('#xe');if(x)x.textContent=t},b=$('#xb');er('');
-    const d1=new Date($('#d1').value),d2=new Date($('#d2').value),all=$('#all').checked,sel=new Set([...document.querySelectorAll('[name=a]:checked')].map(x=>x.value)),site=$('#xs').value,gr=$('#gr').value,hist=$('#hi2').checked,withPh=$('#xp').checked;
+    const d1=new Date($('#d1').value),d2=new Date($('#d2').value),all=$('#all').checked,sel=new Set([...document.querySelectorAll('[name=a]:checked')].map(x=>x.value)),site=$('#xs').value,gr=$('#gr').value,hist=$('#hi2').checked,withPh=$('#xp').checked,withR=$('#xr').checked;
     if(isNaN(d1)||isNaN(d2)||d1>d2)return er('La date de début doit être avant la date de fin');
     if(!all&&!sel.size)return er('Choisissez au moins un agent');
     if(!navigator.onLine)return er('L\'export nécessite Internet pour lire toutes les entrées');
@@ -498,23 +504,33 @@ async function exportView(){
       let evs=list(await getDocsFromServer(query(collection(db,'events'),where('occurredAt','>=',Timestamp.fromDate(d1)),where('occurredAt','<=',Timestamp.fromDate(end)),orderBy('occurredAt','asc'))));   // lecture serveur : jamais le cache
       evs=evs.filter(x=>(all||sel.has(x.authorId))&&(!site||x.siteId==site));
       const H={};if(hist||withPh)for(let i=0;i<evs.length;i+=20){say(`Lecture de l'historique ${Math.min(i+20,evs.length)} / ${evs.length}…`);await Promise.all(evs.slice(i,i+20).map(async x=>{H[x.id]=list(await getDocsFromServer(query(collection(db,'events',x.id,'history'),orderBy('at','asc'))))}))}
+      let rr=[];const SC={},cn={},rn={};
+      if(withR){say('Lecture des rondes…');
+        rr=list(await getDocsFromServer(query(collection(db,'runs'),where('startedAt','>=',Timestamp.fromDate(d1)),where('startedAt','<=',Timestamp.fromDate(new Date(+end+30*864e5))),orderBy('startedAt','asc'))));   // marge : ronde commencée hors ligne, envoyée plus tard
+        rr=rr.filter(r=>tm(rT1(r))>=+d1&&tm(rT1(r))<=+end&&(all||sel.has(r.agentId))&&(!site||r.siteId==site));
+        if(rr.length){const [c,r]=await Promise.all([rows(collection(db,'checkpoints')),rows(collection(db,'rounds'))]);c.forEach(x=>cn[x.id]=x.name);r.forEach(x=>rn[x.id]=x.name)}
+        for(let i=0;i<rr.length;i+=20){say(`Lecture des rondes ${Math.min(i+20,rr.length)} / ${rr.length}…`);await Promise.all(rr.slice(i,i+20).map(async r=>{SC[r.id]=list(await getDocsFromServer(query(collection(db,'scans'),where('runId','==',r.id)))).sort((a,b)=>tm(a.scannedAt)-tm(b.scannedAt))}))}}
       say('Création du document…');
-      const an=x=>un[x.authorId]||x.authorName||x.authorId||'Agent inconnu',G2=new Map();
-      for(const x of evs){
+      const sn=Object.fromEntries(ss.map(s=>[s.id,s.name])),an=x=>un[x.authorId]||x.authorName||x.authorId||'Agent inconnu',G2=new Map();
+      const tout=[...evs,...rr.map(r=>runEntry(r,rn,sn))].sort((a,b)=>tm(a.occurredAt)-tm(b.occurredAt));   // toujours dans l'ordre des horaires
+      for(const x of tout){
         const k=gr=='agent'?x.authorId:gr=='site'?x.siteId:dt(x.occurredAt).toDateString(),name=gr=='agent'?an(x):gr=='site'?(x.siteName||'Site inconnu'):dt(x.occurredAt).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
         if(!G2.has(k))G2.set(k,{name:name[0].toUpperCase()+name.slice(1),items:[]});
+        const head=(gr=='jour'?hm(x.occurredAt):fmt(x.occurredAt))+' · '+(x.kind=='run'?'Ronde : '+x.roundName:(x.number||'Entrée')+' · '+(cl[x.category]||x.category));
+        if(x.kind=='run'){const s=SC[x.id]||[],n=s.filter(y=>y.anomaly).length;
+          G2.get(k).items.push({head,rows:[['Début',fmt(rT1(x))],['Fin',rT2(x)?fmt(rT2(x)):'Non terminée'],['Agent',an(x)],['Site',x.siteName],['État',(RST[x.runStatus]||x.runStatus)+(x.pointsTotal!=null?` (${x.pointsDone}/${x.pointsTotal} points)`:'')],['Points validés',s.map(y=>scanTxt(y,cn)).join('\n')||'Aucun'],['Anomalies',n?String(n):'Aucune']]});continue}
         const pj=(x.attachments||[]).map(p=>typeof p=='string'?p:[p.name,p.url].filter(Boolean).join(' : ')).join('\n');
         const rs=[['Date et heure',fmt(x.occurredAt)],['Saisie le',fmt(x.enteredAt||x.createdAt)+(x.wasOffline?' (hors ligne)':'')],['Agent',an(x)],['Site',[x.siteName,x.location].filter(Boolean).join(' · ')],['Catégorie',(cl[x.category]||x.category)+(x.categoryOther?' : '+x.categoryOther:'')],['Gravité',pl[x.priority]||x.priority],['Statut',STL[x.status]||x.status],['Description',x.description]];
         if(x.actions)rs.push(['Mesures prises',x.actions]);
         const hs=H[x.id]||[],ph=hs.filter(y=>/^data:image\/jpeg;base64,/.test(y.photo||'')),nt=hs.filter(y=>!y.photo);
         rs.push(['Pièces jointes',[pj,!withPh&&x.photoCount?x.photoCount+' photo(s) non incluse(s)':''].filter(Boolean).join('\n')||(ph.length&&withPh?'':'Aucune'),withPh?ph:[]]);
         if(hist&&nt.length)rs.push(['Historique',nt.map(h=>`${fmt(h.atClient||h.at)} · ${h.byName||h.by} : ${h.note||('statut '+(STL[h.from]||h.from)+' → '+(STL[h.to]||h.to))}`).join('\n')]);
-        G2.get(k).items.push({head:(x.number||'Entrée')+' · '+fmt(x.occurredAt),rows:rs});
+        G2.get(k).items.push({head,rows:rs});
       }
       const groups=[...G2.values()];if(gr!='jour')groups.sort((a,b)=>a.name.localeCompare(b.name));
-      const blob=makeDocx({title:'Mains courantes',total:evs.length,groups,info:[['Période','Du '+fmt(d1)+' au '+fmt(d2)],['Agents',all?'Tous les agents et administrateurs':us.filter(u=>sel.has(u.id)).map(u=>u.name||u.id).join(', ')],['Site',site?ss.find(s=>s.id==site)?.name:'Tous les sites'],['Nombre d\'entrées',String(evs.length)],['Document établi',fmt(new Date())+' par '+(me.name||me.id)]]});
+      const blob=makeDocx({title:'Mains courantes',total:tout.length,groups,info:[['Période','Du '+fmt(d1)+' au '+fmt(d2)],['Agents',all?'Tous les agents et administrateurs':us.filter(u=>sel.has(u.id)).map(u=>u.name||u.id).join(', ')],['Site',site?ss.find(s=>s.id==site)?.name:'Tous les sites'],['Contenu',evs.length+(evs.length>1?' entrées':' entrée')+(withR?' et '+rr.length+(rr.length>1?' rondes':' ronde'):' (rondes non incluses)')],['Document établi',fmt(new Date())+' par '+(me.name||me.id)]]});
       const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`mains-courantes_${lci(d1).slice(0,10)}_${lci(d2).slice(0,10)}.docx`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
-      toast(evs.length?`Document Word créé : ${evs.length} entrée${evs.length>1?'s':''}`:'Document créé, mais aucune entrée pour cette sélection');
+      toast(tout.length?`Document Word créé : ${evs.length} entrée${evs.length>1?'s':''}, ${rr.length} ronde${rr.length>1?'s':''}`:'Document créé, mais aucune entrée pour cette sélection');
     }catch(x){er(x.code=='permission-denied'?'Export refusé : réservé aux administrateurs':aerr(x))}
     b.disabled=false;b.textContent='Générer le document Word'};
 }
@@ -575,14 +591,16 @@ const lmap=()=>{   // charge Leaflet (script ET feuille de style) et attend que 
   return Promise.all([css,js]);
 };
 const G={
+  async pl(){agentPlan()},
   async dash(){
     const sites=await mySites();
     const sh=(await rows(query(collection(db,'shifts'),where('agentId','==',me.id),where('endedAt','==',null))))[0];if(sh)track(sh);
-    $('#v').innerHTML=`<div class=card><h3>Bonjour ${esc(me.name)}</h3>`+(sh?`<p class=ok>En service sur <b>${esc(sh.siteName)}</b> depuis ${fmt(sh.startedAt)}</p><p class=m>📍 Votre position est partagée avec les administrateurs pendant le service (application ouverte).</p>
+    $('#v').innerHTML=`<div id=nx></div><div class=card><h3>Bonjour ${esc(me.name)}</h3>`+(sh?`<p class=ok>En service sur <b>${esc(sh.siteName)}</b> depuis ${fmt(sh.startedAt)}</p><p class=m>📍 Votre position est partagée avec les administrateurs pendant le service (application ouverte).</p>
       <textarea id=ig placeholder="Consignes transmises / remarques de fin de service" rows=3></textarea><label class=m>Heure de fin de service</label><input type=datetime-local id=ed value="${lci(new Date())}" max="${lci(new Date())}" min="${lci(new Date(Date.now()-864e5))}"><button class=d id=end>Fin de service</button>`:
       sites.length?`<p class=m>Vous n'êtes pas en service. En commençant le service, votre position est partagée avec les administrateurs jusqu'à la fin du service.</p><select id=ss>${sites.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select><input id=po placeholder="Poste occupé"><label class=m>Heure de prise de service</label><input type=datetime-local id=sd value="${lci(new Date())}" max="${lci(new Date())}" min="${lci(new Date(Date.now()-864e5))}"><button id=beg>Début de service</button>`:'<p class=w>Aucun site ne vous est affecté. Contactez un administrateur.</p>')+`</div>`+
       sites.map(s=>`<div class=card><b>${esc(s.name)}</b><div class=m>${esc(s.address)}</div>${s.instructions?`<p><b>Consignes :</b> ${esc(s.instructions)}</p>`:''}<button class=s data-plan="${s.id}">🗺 Plan du site</button></div>`).join('');
     $('#v').onclick=e=>{const i=e.target.dataset.plan;if(i)plan(i)};
+    drawNext();
     if($('#beg'))$('#beg').onclick=()=>{const s=sites.find(x=>x.id==$('#ss').value);
       track({siteId:s.id,siteName:s.name});W(setDoc(doc(db,'shifts',uid()),{agentId:me.id,agentName:me.name||'',siteId:s.id,siteName:s.name,post:$('#po').value||null,startedAt:Timestamp.fromDate(pickT('#sd')),recordedAt:serverTimestamp(),endedAt:null,instructionsGiven:null}));setTimeout(()=>go('dash'),150)};
     if($('#end'))$('#end').onclick=()=>{untrack();W(updateDoc(doc(db,'shifts',sh.id),{endedAt:Timestamp.fromDate(pickT('#ed',dt(sh.startedAt))),endRecordedAt:serverTimestamp(),instructionsGiven:$('#ig').value||null}));setTimeout(()=>go('dash'),150)};
@@ -596,7 +614,7 @@ const G={
 };
 async function run(rid,sid){
   const cps=(await rows(query(collection(db,'checkpoints'),where('siteId','==',sid),where('active','==',true)))).filter(c=>c.roundId==rid).sort((a,b)=>a.position-b.position);
-  const noqr=(await getDoc(doc(db,'rounds',rid))).data()?.qr===false,rk=me.id+'|'+rid;
+  const rd0=(await getDoc(doc(db,'rounds',rid))).data()||{},noqr=rd0.qr===false,rk=me.id+'|'+rid;
   const runs=JSON.parse(localStorage.sl_runs||'{}'),id=runs[rk];
   if(noqr)cps.forEach(c=>getDoc(doc(db,'qrSecrets',c.id)).catch(()=>{}));   // garde les jetons pour une validation hors ligne
   const sc=id?await rows(query(collection(db,'scans'),where('runId','==',id),where('agentId','==',me.id))):[];
@@ -611,14 +629,14 @@ async function run(rid,sid){
    <p class=m>${noqr?'Ronde sans QR code : validez chaque point une fois sur place.':'La proximité GPS ne valide rien : seul le scan du QR code compte.'} Aucune limite de temps : la ronde reste ouverte jusqu'à ce que vous la terminiez.</p>`;
   $('#bk').onclick=()=>go('ro');$('#rd').innerHTML=cpv(p);live(q=>{const e=$('#rd');if(e)e.innerHTML=cpv(q)});
   if($('#st'))$('#st').onclick=()=>{const n=uid();runs[rk]=n;localStorage.sl_runs=JSON.stringify(runs);
-    W(setDoc(doc(db,'runs',n),{roundId:rid,siteId:sid,agentId:me.id,agentName:me.name||'',status:'en_cours',startedAt:serverTimestamp(),endedAt:null}));setTimeout(()=>run(rid,sid),200)};
+    W(setDoc(doc(db,'runs',n),{roundId:rid,siteId:sid,agentId:me.id,agentName:me.name||'',status:'en_cours',roundName:rd0.name||'',startedClient:Timestamp.now(),startedAt:serverTimestamp(),endedAt:null}));setTimeout(()=>run(rid,sid),200)};
   if($('#mv'))$('#mv').onclick=async e=>{const cp=e.target.dataset.mv;if(!cp)return;$('#mv').querySelectorAll('button').forEach(b=>b.disabled=true);
     let tok;try{tok=(await getDoc(doc(db,'qrSecrets',cp))).data()?.token}catch(x){}
     if(!tok){toast('Point indisponible : reconnectez-vous à Internet puis réessayez');return run(rid,sid)}
     await saveScan(id,rid,sid,cp,tok,true);run(rid,sid)};
   if($('#sc'))$('#sc').onclick=()=>scan(id,rid,sid,cps,()=>run(rid,sid));
   if($('#en'))$('#en').onclick=()=>{const full=done.size>=cps.length;if(!full&&!confirm('Il reste '+(cps.length-done.size)+' point(s) à valider. Terminer quand même la ronde ?'))return;
-    W(updateDoc(doc(db,'runs',id),{status:full?'terminee':'incomplete',endedAt:serverTimestamp()}));delete runs[rk];localStorage.sl_runs=JSON.stringify(runs);
+    W(updateDoc(doc(db,'runs',id),{status:full?'terminee':'incomplete',pointsDone:done.size,pointsTotal:cps.length,endedClient:Timestamp.now(),endedAt:serverTimestamp()}));delete runs[rk];localStorage.sl_runs=JSON.stringify(runs);
     toast(full?'Ronde terminée':'Ronde clôturée (incomplète)');setTimeout(()=>go('ro'),150)};
 }
 async function scan(id,rid,sid,cps,done){
@@ -652,12 +670,104 @@ async function onTok(id,rid,sid,cps,raw){
 }
 async function saveScan(id,rid,sid,cp,tok,manual){
   const c=await pos();
-  const p=setDoc(doc(db,'scans',id+'_'+cp),{runId:id,checkpointId:cp,roundId:rid,siteId:sid,agentId:me.id,agentName:me.name||'',token:tok,manual,scannedAt:Timestamp.now(),receivedAt:serverTimestamp(),wasOffline:!navigator.onLine,
+  const p=setDoc(doc(db,'scans',id+'_'+cp),{runId:id,checkpointId:cp,roundId:rid,siteId:sid,agentId:me.id,agentName:me.name||'',token:tok,manual,pointName:cps.find(x=>x.id==cp)?.name||'',scannedAt:Timestamp.now(),receivedAt:serverTimestamp(),wasOffline:!navigator.onLine,
     lat:c?.latitude??null,lng:c?.longitude??null,accuracy:c?.accuracy??null,anomaly:$('#an')?.checked||false,note:$('#nt')?.value||null});
   p.catch(e=>{if(e.code=='permission-denied')toast(manual?'Validation refusée : point déjà validé ou ronde passée avec QR code':'Scan refusé par le serveur : QR invalide, désactivé ou point déjà validé')});
   const r=await Promise.race([p.then(()=>'ok',()=>'ko'),new Promise(r=>setTimeout(()=>r('later'),2500))]);
   toast(r=='ok'?manual?'✔ Point validé':'✔ Point validé (vérifié par le serveur)':r=='ko'?manual?'Validation refusée':'Refusé : QR invalide, désactivé ou point déjà validé':manual?'Point enregistré, envoi dès le retour du réseau':'Scan enregistré, en attente du serveur (NON vérifié en temps réel)');
 }
+
+// ---------- Planning et rappels ----------
+// Rangé dans la collection sitePlans (déjà autorisée par les règles en place), fiches « planning_… »
+const AVANT=10*60e3;let myPlan=[],unPlan=null;
+const plCol=()=>collection(db,'sitePlans'),LS=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage[k]||'null');localStorage[k]=JSON.stringify(v)}catch(e){return null}};
+const hm=d=>dt(d).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),jl=d=>{const s=dt(d).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});return s[0].toUpperCase()+s.slice(1)};
+const nuit=p=>dt(p.start).toDateString()!=dt(p.end).toDateString();
+const creneau=p=>hm(p.start)+' – '+hm(p.end)+(nuit(p)?' (fin le '+dt(p.end).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})+')':'');
+async function notify(title,body,tag){
+  toast(title+' · '+body);try{navigator.vibrate?.([300,150,300])}catch(e){}
+  try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator();o.connect(a.destination);o.frequency.value=740;o.start();setTimeout(()=>{o.stop();a.close()},400)}catch(e){}
+  if(!('Notification' in window)||Notification.permission!='granted')return;
+  const opt={body,icon:'icon-192.png',badge:'icon-192.png',tag,vibrate:[300,150,300]};
+  try{const w=await Promise.race([navigator.serviceWorker.ready,new Promise((_,j)=>setTimeout(j,2000))]);await w.showNotification(title,opt)}catch(e){try{new Notification(title,opt)}catch(x){}}
+}
+function checkPlan(){   // rappels : fonctionne aussi sur l'écran de connexion, tant que l'application est ouverte
+  const sv=LS('sl_plan');if(!sv)return;const n=Date.now(),seen=LS('sl_rappels')||{};let ch=false;
+  for(const p of sv.l){const k=sv.u+'|'+p.id+'|'+p.s;if(seen[k]||n<p.s-AVANT||n>p.s)continue;seen[k]=n;ch=true;
+    const m=Math.max(1,Math.round((p.s-n)/60e3));notify(`Prise de service dans ${m} minute${m>1?'s':''}`,`${hm(new Date(p.s))} · ${p.site}${p.note?' · '+p.note:''}`,'pl'+p.id)}
+  if(ch){for(const k in seen)if(n-seen[k]>7*864e5)delete seen[k];LS('sl_rappels',seen)}
+}
+setInterval(checkPlan,15000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='visible')checkPlan()});setTimeout(checkPlan,1500);
+function watchPlan(){
+  stopPlan();const id=me.id;let first=true;
+  unPlan=onSnapshot(query(plCol(),where('planAgent','==',id)),s=>{
+    if(!me||me.id!=id)return;const n=Date.now();myPlan=list(s).filter(p=>tm(p.end)>n-864e5).sort((a,b)=>tm(a.start)-tm(b.start));
+    LS('sl_plan',{u:id,l:myPlan.filter(p=>tm(p.start)>n).map(p=>({id:p.id,s:tm(p.start),site:p.siteName||'',note:p.note||''}))});
+    if(!first){const c=s.docChanges().filter(x=>!x.doc.metadata.hasPendingWrites&&(x.type=='removed'||tm(x.doc.data().start)>n));if(c.length)notify('Planning mis à jour',c.length>1?c.length+' changements':(c[0].type=='removed'?'Service retiré : ':'')+jl(c[0].doc.data().start)+' '+hm(c[0].doc.data().start),'plmaj')}
+    first=false;drawNext();checkPlan();if(cur=='pl'&&me.role!='admin')go('pl')},()=>{});
+}
+function stopPlan(){if(unPlan){unPlan();unPlan=null}myPlan=[]}
+const notifHtml=()=>!('Notification' in window)?'<p class=m>Notifications : sur iPhone, ajoutez d\'abord SecurLog à l\'écran d\'accueil (Safari › Partager).</p>':Notification.permission=='granted'?'<p class=ok>Rappel 10 minutes avant activé (application ouverte).</p>':Notification.permission=='denied'?'<p class=w>Notifications bloquées : autorisez-les dans les réglages du navigateur pour ce site.</p>':'<button data-notif=1>Activer les notifications</button>';
+function drawNext(){const e=document.getElementById('nx');if(!e)return;const n=myPlan.find(p=>tm(p.end)>Date.now());
+  e.innerHTML=n?`<div class=card><h3>${tm(n.start)>Date.now()?'Prochain service':'Service prévu en ce moment'}</h3><p><b>${esc(jl(n.start))}</b> · ${esc(creneau(n))}<br>${esc(n.siteName)}${n.note?' · '+esc(n.note):''}</p>${notifHtml()}<button class=s data-go=pl>Voir mon planning</button></div>`:''}
+addEventListener('click',async e=>{const d=e.target.dataset||{};
+  if(d.notif){const r=await Notification.requestPermission();if(r=='granted')notify('Notifications activées','Vous serez prévenu 10 minutes avant votre service','essai');if(me)go(cur)}
+  if(d.go=='pl'&&me)go('pl');if(d.ics)ics()});
+function ics(){   // agenda du téléphone : l'alarme sonne même si SecurLog est fermé
+  const l=myPlan.filter(p=>tm(p.end)>Date.now());if(!l.length)return toast('Aucun service à venir');
+  const z=d=>dt(d).toISOString().replace(/[-:]|\.\d+/g,''),t=s=>String(s??'').replace(/([\\;,])/g,'\\$1').replace(/\r?\n/g,'\\n');
+  const fold=s=>{const b=new TextEncoder().encode(s);if(b.length<=74)return s;let o='',n=0;for(const c of s){const k=new TextEncoder().encode(c).length;if(n+k>73){o+='\r\n ';n=1}o+=c;n+=k}return o};
+  const x=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//SecurLog//Planning//FR',...l.flatMap(p=>['BEGIN:VEVENT','UID:'+p.id+'@securlog','DTSTAMP:'+z(new Date()),'DTSTART:'+z(p.start),'DTEND:'+z(p.end),'SUMMARY:'+t('Service · '+p.siteName),'DESCRIPTION:'+t(p.note||''),'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+t('Prise de service dans 10 minutes'),'TRIGGER:-PT10M','END:VALARM','END:VEVENT']),'END:VCALENDAR'].map(fold).join('\r\n')+'\r\n';
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([x],{type:'text/calendar'}));a.download='planning-securlog.ics';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+}
+const parJour=(l,f)=>{let h='',k0='';l.forEach(p=>{const k=jl(p.start);if(k!=k0){h+=`<div class=dh>${esc(k)}</div>`;k0=k}h+=f(p)});return h};
+function agentPlan(){
+  const l=myPlan.filter(p=>tm(p.end)>Date.now());
+  $('#v').innerHTML=`<h2 class=vt>Mon planning</h2><div class=card>${notifHtml()}${l.length?'<button class=s data-ics=1>Ajouter à mon agenda</button><p class=m>L\'alarme de l\'agenda sonne 10 minutes avant, même si SecurLog est fermé. Ajoutez-le de nouveau si le planning change.</p>':''}</div>`+
+    (parJour(l,p=>`<div class=card><b>${esc(creneau(p))}</b><div>${esc(p.siteName)}</div>${p.note?`<div class=m>${esc(p.note)}</div>`:''}</div>`)||'<p class=m>Aucun service prévu.</p>');
+}
+async function adminPlan(){
+  const t0=new Date();t0.setHours(0,0,0,0);
+  const [us,ss,al]=await Promise.all([rows(collection(db,'users')),rows(collection(db,'sites')),rows(query(plCol(),where('planStart','>=',Timestamp.fromDate(new Date(t0-2*864e5)))))]);
+  const ag=us.filter(u=>u.active).sort((a,b)=>(a.name||a.id).localeCompare(b.name||b.id)),si=ss.filter(s=>s.active!==false).sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+  const L=al.filter(p=>tm(p.end)>Date.now()).sort((a,b)=>tm(a.start)-tm(b.start));let ed=null,fa='';
+  const d1=new Date(t0.getTime());d1.setDate(d1.getDate()+1);d1.setHours(8);const d2=new Date(d1);d2.setHours(16);
+  $('#v').innerHTML=`<h2 class=vt>Planning</h2><form id=f class=card><h3 id=pt>Ajouter un service</h3>${ag.length&&si.length?`<div class=r><label class=m>Agent<select name=a required><option value="" disabled selected>Agent à sélectionner</option>${opt(ag.map(u=>[u.id,u.name||u.id]))}</select></label><label class=m>Site<select name=s required>${opt(si.map(s=>[s.id,s.name]))}</select></label></div>
+    <div class=r><label class=m>Début<input type=datetime-local name=d1 value="${lci(d1)}" required></label><label class=m>Fin<input type=datetime-local name=d2 value="${lci(d2)}" required></label></div>
+    <input name=note maxlength=200 placeholder="Poste ou consigne (facultatif)" aria-label="Poste ou consigne">
+    <div class=r id=rp><label class=m>Répéter<select name=rep><option value=0>Une seule fois</option><option value=1>Tous les jours</option><option value=7>Toutes les semaines</option></select></label><label class=m>Jusqu'au (inclus)<input type=date name=fin value="${lci(new Date(d1.getTime()+27*864e5)).slice(0,10)}"></label></div>
+    <button id=ps>Ajouter au planning</button><button type=button class=s id=pc hidden>Annuler la modification</button>`:'<p class=w>Créez d\'abord un site et un agent.</p>'}</form>
+    <select id=pf aria-label="Filtrer par agent"><option value="">Tous les agents</option>${opt(ag.map(u=>[u.id,u.name||u.id]))}</select><div id=pl></div>`;
+  const draw=()=>{$('#pl').innerHTML=parJour(L.filter(p=>!fa||p.planAgent==fa),p=>`<div class=card><b>${esc(creneau(p))}</b> · ${esc(p.agentName)}<div>${esc(p.siteName)}</div>${p.note?`<div class=m>${esc(p.note)}</div>`:''}<button class=s data-pe="${p.id}">Modifier</button><button class=d data-pd="${p.id}">Retirer</button></div>`)||'<p class=m>Aucun service prévu.</p>'};draw();
+  $('#pf').onchange=e=>{fa=e.target.value;draw()};
+  const f=$('#f');if(!$('#ps'))return;
+  $('#pc').onclick=()=>go('pl');
+  $('#pl').onclick=async e=>{const d=e.target.dataset;
+    if(d.pd){const p=L.find(x=>x.id==d.pd);if(!confirm('Retirer le service de '+p.agentName+' du '+jl(p.start)+' ?'))return;try{await W(deleteDoc(doc(db,'sitePlans',d.pd)));toast('Service retiré');go('pl')}catch(x){}}
+    if(d.pe){ed=L.find(x=>x.id==d.pe);f.a.value=ed.planAgent;f.s.value=ed.siteId;f.d1.value=lci(dt(ed.start));f.d2.value=lci(dt(ed.end));f.note.value=ed.note||'';$('#rp').hidden=true;$('#pc').hidden=false;$('#pt').textContent='Modifier un service';$('#ps').textContent='Enregistrer';f.scrollIntoView({behavior:'smooth'})}};
+  f.onsubmit=async e=>{e.preventDefault();const a=ag.find(u=>u.id==f.a.value),s=si.find(x=>x.id==f.s.value),b1=new Date(f.d1.value),b2=new Date(f.d2.value);
+    if(!a||!s)return toast('Choisissez un agent et un site');
+    if(!(b2>b1))return toast('La fin doit être après le début');if(b2-b1>864e5)return toast('Un service ne peut pas dépasser 24 heures');
+    const pas=ed?0:+f.rep.value,lim=pas?new Date(f.fin.value+'T23:59'):b1,T=[];
+    if(isNaN(lim)||lim<b1)return toast('Vérifiez la date de fin de répétition');
+    for(let i=0;;i++){const x=new Date(b1),y=new Date(b2);x.setDate(x.getDate()+i*pas);y.setDate(y.getDate()+i*pas);if(x>lim)break;T.push([x,y]);if(!pas)break;if(T.length>200)return toast('200 services maximum à la fois')}
+    const ov=T.filter(([x,y])=>L.some(p=>p.id!=ed?.id&&p.planAgent==a.id&&tm(p.start)<y&&tm(p.end)>x));
+    if(ov.length&&!confirm((a.name||a.id)+' a déjà un service à ce moment ('+ov.length+' fois). Ajouter quand même ?'))return;
+    if(!ed&&a.role!='admin'&&!(a.siteIds||[]).includes(s.id)&&!confirm((a.name||a.id)+' n\'est pas affecté au site '+s.name+'. Continuer ? (l\'affectation se fait dans Agents)'))return;
+    const b=writeBatch(db);T.forEach(([x,y])=>b.set(doc(db,'sitePlans',ed?ed.id:'planning_'+uid()),{planAgent:a.id,agentName:a.name||a.id,siteId:s.id,siteName:s.name,start:Timestamp.fromDate(x),planStart:Timestamp.fromDate(x),end:Timestamp.fromDate(y),note:f.note.value.trim(),by:me.id,at:serverTimestamp()}));
+    $('#ps').disabled=true;W(b.commit()).catch(()=>{});toast(T.length>1?T.length+' services ajoutés':ed?'Service modifié':'Service ajouté');setTimeout(()=>{if(cur=='pl')go('pl')},300)};
+}
+// ---------- Rondes affichées dans la main courante ----------
+const RST={en_cours:'En cours',terminee:'Terminée',incomplete:'Incomplète'},rT1=r=>r.startedClient||r.startedAt,rT2=r=>r.endedClient||r.endedAt;
+const runEntry=(r,rn,sn)=>({...r,kind:'run',occurredAt:rT1(r),authorId:r.agentId,authorName:r.agentName||r.agentId,siteName:r.siteName||sn[r.siteId]||'',category:'ronde',priority:'normale',runStatus:r.status,status:r.status=='en_cours'?'en_cours':'clos',number:'Ronde',roundName:r.roundName||rn[r.roundId]||'Ronde',description:'Ronde '+(r.roundName||rn[r.roundId]||'')});
+const runCard=e=>`<div class="card ev" style="border-left:5px solid #2ecc71"><div><span class=bd style="background:#16294d">Ronde</span><span class=bd style="background:${e.runStatus=='incomplete'?'#f5a623':e.runStatus=='terminee'?'#2ecc71':'#62b4ff'};color:#000">${esc(RST[e.runStatus]||e.runStatus)}</span>${e._p?'<span class=w> ⏳ en attente de synchronisation</span>':''}</div>
+  <div style="margin:6px 0"><b>${esc(e.roundName)}</b> · ${hm(e.occurredAt)}${rT2(e)?' – '+hm(rT2(e)):''}</div><div class=m>${esc(e.authorName)} · ${esc(e.siteName)}${e.pointsTotal!=null&&e.pointsDone!=null?' · '+e.pointsDone+'/'+e.pointsTotal+' points':''}</div><button class=s data-rn="${esc(e.id)}">Détail de la ronde</button><div id="h${esc(e.id)}"></div></div>`;
+const scanTxt=(s,cn)=>`${hm(s.scannedAt)} · ${s.pointName||cn[s.checkpointId]||'Point'}${s.manual?' (sans QR)':' (QR)'}${s.anomaly?' · ANOMALIE':''}${s.note?' · '+s.note:''}`;
+async function runDetail(e){const p=document.getElementById('h'+e.id);if(!p)return;if(p.innerHTML){p.innerHTML='';return}p.innerHTML='<p class=m>Chargement…</p>';
+  try{const q=[where('runId','==',e.id)];if(me.role!='admin')q.push(where('agentId','==',e.agentId));
+    const [sc,cp]=await Promise.all([rows(query(collection(db,'scans'),...q)),rows(query(collection(db,'checkpoints'),where('siteId','==',e.siteId)))]),cn=Object.fromEntries(cp.map(c=>[c.id,c.name]));
+    p.innerHTML='<div class=tl>'+(sc.sort((a,b)=>tm(a.scannedAt)-tm(b.scannedAt)).map(s=>`<div class="${s.anomaly?'ko':''}">${esc(scanTxt(s,cn))}</div>`).join('')||'<div class=m>Aucun point validé.</div>')+'</div>'}
+  catch(x){p.innerHTML='<p class=w>'+esc(errm(x))+'</p>'}}
 
 // ---------- Interface administrateur ----------
 const A={
@@ -766,6 +876,7 @@ const A={
         const cr=await newCred(p);await upd(c.dataset.id,cr);if(c.dataset.id==me.id)sessionStorage.sl_sess=JSON.stringify({id:me.id,hash:cr.hash})}};
   },
   ex:exportView,
+  pl:adminPlan,
   async ro(){
     const sites=(await rows(collection(db,'sites'))).sort((a,b)=>a.name.localeCompare(b.name));
     if(!sites.length){$('#v').innerHTML="<p class=m>Créez d'abord un site.</p>";return}
