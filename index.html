@@ -803,7 +803,13 @@ const SOS_FIN='091010',SOS_MENACE='091011';
 let unSos=null,sosW=null,sosT=0,sosFirst=true,sosAct=[],sosSnd=false,sosIv=null;
 const gmap=(a,b)=>`https://www.google.com/maps/search/?api=1&query=${a},${b}`;
 const sosHid=()=>localStorage.sl_sosh||'';
+let sosAu=null;
+function sirenStop(){if(sosAu){sosAu.pause();sosAu=null}sosSnd=false;try{navigator.vibrate?.(0)}catch(e){}}
 function siren(){if(sosSnd)return;sosSnd=true;
+  try{const au=new Audio('alerte.wav');au.loop=true;au.volume=1;sosAu=au;   // sirène d'urgence SecurLog (~10 s)
+    au.play().then(()=>setTimeout(()=>{if(sosAu===au)sirenStop()},9600)).catch(()=>{sosAu=null;sosSnd=false;sirenBip()});return}catch(e){sosSnd=false}
+  sirenBip()}
+function sirenBip(){if(sosSnd)return;sosSnd=true;   // secours si le navigateur bloque le fichier son
   try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.type='square';g.gain.value=.2;o.connect(g);g.connect(a.destination);o.start();let k=0;
     const iv=setInterval(()=>{o.frequency.value=k++%2?650:1000;if(k>20){clearInterval(iv);o.stop();a.close();sosSnd=false}},250)}catch(e){sosSnd=false}}
 function sosDlg(){
@@ -836,7 +842,7 @@ function rfHtml(r,mine){const l=rfL(r);if(!l.length)return mine?'<div class=m>Au
   return `<div class=rfl><b>🚨 ${mine?'Renfort en route':'Partis en renfort'} :</b> ${l.map(x=>esc(x.name||x.id)+(x.role=='admin'?' (admin)':'')+' à '+hm(x.at)).join(' · ')}</div>`}
 function sosGo(id){   // « J'y vais » : les administrateurs sont prévenus, la sonnerie s'arrête sur ce téléphone
   const r=sosAct.find(x=>x.id==id);if(!r||!me)return;
-  andCall('alarmeOff',id);try{navigator.vibrate?.(0)}catch(e){}
+  andCall('alarmeOff',id);sirenStop();
   if(r.renforts&&r.renforts[me.id])return;
   r.renforts={...(r.renforts||{}),[me.id]:{name:me.name||me.id,role:me.role||'agent',at:Timestamp.now()}};
   const u={['renforts.'+me.id]:{name:me.name||me.id,role:me.role||'agent',at:Timestamp.now()}};if(r.indispos&&r.indispos[me.id]){u['indispos.'+me.id]=deleteField();delete r.indispos[me.id]}W(updateDoc(doc(db,'helpRequests',id),u));
@@ -844,7 +850,7 @@ function sosGo(id){   // « J'y vais » : les administrateurs sont prévenus, la
 }
 function sosNo(id){   // « Je ne peux pas y aller » : la sonnerie s'arrête, les administrateurs le voient
   const r=sosAct.find(x=>x.id==id);if(!r||!me)return;
-  andCall('alarmeOff',id);try{navigator.vibrate?.(0)}catch(e){}
+  andCall('alarmeOff',id);sirenStop();
   if(r.indispos&&r.indispos[me.id])return;const v={name:me.name||me.id,role:me.role||'agent',at:Timestamp.now()};
   r.indispos={...(r.indispos||{}),[me.id]:v};W(updateDoc(doc(db,'helpRequests',id),{['indispos.'+me.id]:v}));
   toast('C\'est noté : les administrateurs savent que vous ne pouvez pas y aller');document.getElementById('sosmen')?.remove();drawSos();
