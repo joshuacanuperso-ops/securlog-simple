@@ -1,4 +1,4 @@
-const P='securlog-simple-',C=P+'v35',A=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png','logo.png'];
+const P='securlog-simple-',C=P+'v36',A=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png','logo.png'];
 // Bibliothèques gardées dès la première visite : l'application démarre ensuite sans réseau
 const X=["https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js","https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js","https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js","https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(async c=>{await c.addAll(A);await Promise.allSettled(X.map(u=>c.add(new Request(u,{mode:'cors',credentials:'omit'}))))}).then(()=>self.skipWaiting())));

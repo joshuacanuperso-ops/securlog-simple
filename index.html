@@ -862,11 +862,11 @@ async function sosEnd(id,mine){
   toast('Code incorrect : l\'alerte continue');
 }
 async function alertSos(r,menace){
-  siren();try{navigator.vibrate?.([800,200,800,200,800])}catch(e){}
+  if(!AND){siren();try{navigator.vibrate?.([800,200,800,200,800])}catch(e){}}   // appli Android : c'est elle qui sonne/vibre selon le mode du téléphone
   const nm=r.name||'Un agent',t=menace?'⚠️ '+nm+' est MENACÉ':'🆘 '+nm+' est en danger',
     b=menace?'Il a fait semblant d\'annuler son alerte sous la contrainte. Ne l\'appelez pas : envoyez de l\'aide.':(r.siteName?r.siteName+' · ':'')+'Ouvrez SecurLog pour voir sa position';
   toast(t);window.scrollTo({top:0,behavior:'smooth'});if(menace)sosMenace(r);
-  if('Notification' in window&&Notification.permission=='granted'){const o={body:b,icon:'icon-192.png',badge:'icon-192.png',tag:'sos-'+r.id+(menace?'-m':''),requireInteraction:true,renotify:true,vibrate:[800,200,800,200,800]};
+  if(!AND&&'Notification' in window&&Notification.permission=='granted'){const o={body:b,icon:'icon-192.png',badge:'icon-192.png',tag:'sos-'+r.id+(menace?'-m':''),requireInteraction:true,renotify:true,vibrate:[800,200,800,200,800]};
     try{const w=await Promise.race([navigator.serviceWorker.ready,new Promise((_,j)=>setTimeout(j,2000))]);await w.showNotification(t,o)}catch(e){try{new Notification(t,o)}catch(x){}}}
 }
 function drawSos(){
