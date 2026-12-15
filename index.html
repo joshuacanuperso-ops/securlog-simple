@@ -87,6 +87,9 @@ a[data-a]{display:inline-block;padding:6px 5px}
 #sosb{position:sticky;top:0;z-index:20}.sosc{border:2px solid var(--r)!important;background:#3a0d14!important;margin:8px 14px!important}
 .sosc a.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;background:var(--b);color:#fff;font-weight:700;text-decoration:none}
 .sosc.menace{border-color:#ffb545!important;background:#4a1d05!important;animation:pul 1s infinite alternate}@keyframes pul{to{box-shadow:0 0 0 4px #ffb54588}}
+.sosmapov{position:fixed;inset:0;z-index:95;background:var(--bg);display:flex;flex-direction:column}#smp{flex:1;min-height:200px}
+.smh,.smf{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 14px;background:#3a0d14;border-color:var(--r)}.smh{padding-top:calc(10px + env(safe-area-inset-top));font-size:17px}.smf{flex-wrap:wrap;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+.smh button{width:auto;margin:0}.smf a.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;background:var(--b);color:#fff;font-weight:700;text-decoration:none}.sosag{background:#e5484d!important;font-size:16px}
 .sosov{position:fixed;inset:0;z-index:100;background:#000c;display:grid;place-items:center;padding:16px}.sosov .card{max-width:440px;width:100%;text-align:center}
 @media(min-width:900px){#sosbtn{bottom:24px;right:24px}}
 .upd{position:fixed;left:12px;right:12px;top:calc(8px + env(safe-area-inset-top));z-index:90;display:flex;gap:10px;align-items:center;justify-content:space-between;background:#13223f;border:2px solid var(--b);border-radius:14px;padding:10px 14px;box-shadow:0 8px 24px #000a}.upd button{width:auto;margin:0}@media(min-width:900px){.upd{left:auto;width:420px}}
@@ -268,7 +271,7 @@ async function check(id,pw){
   return{u};
 }
 function login(msg='',auto=false){
-  me=null;stopPlan();document.body.className='';if(unHelp){unHelp();unHelp=null}if(unSos){unSos();unSos=null}if(wid!=null){navigator.geolocation.clearWatch(wid);wid=null}document.body.innerHTML=`<div class=lg><img src="${LOGO}" alt=SecurLog><form id=f class=card><h3>Connexion</h3><p class=w id=er>${esc(msg)}</p>
+  me=null;stopPlan();document.body.className='';if(unHelp){unHelp();unHelp=null}if(unSos){unSos();unSos=null}sosMapClose();if(wid!=null){navigator.geolocation.clearWatch(wid);wid=null}document.body.innerHTML=`<div class=lg><img src="${LOGO}" alt=SecurLog><form id=f class=card><h3>Connexion</h3><p class=w id=er>${esc(msg)}</p>
   <input name=e placeholder="Identifiant" autocomplete=username autocapitalize=none required>
   <div class=pw><input name=p id=p type=password placeholder="Mot de passe" autocomplete=current-password required><a id=sh>👁</a></div>
   <button class=big id=go>Se connecter</button>${PK_OK?'<button type=button class="s big" id=pkb style="margin-top:8px">🔐 Se connecter avec une clé d\'accès</button>':'<p class=m style="margin-top:8px">🔐 Clé d\'accès : disponible seulement depuis l\'adresse https du site (pas depuis un fichier de l\'ordinateur).</p>'}<p class=m id=hl style="margin-top:12px"><a id=help style="color:var(--b);cursor:pointer;text-decoration:underline">🆘 Besoin d\'aide ? Prévenir un administrateur</a></p></form></div>`;
@@ -833,7 +836,7 @@ async function alertSos(r,menace){
   siren();try{navigator.vibrate?.([800,200,800,200,800])}catch(e){}
   const nm=r.name||'Un agent',t=menace?'⚠️ '+nm+' est MENACÉ':'🆘 '+nm+' est en danger',
     b=menace?'Il a fait semblant d\'annuler son alerte sous la contrainte. Ne l\'appelez pas : envoyez de l\'aide.':(r.siteName?r.siteName+' · ':'')+'Ouvrez SecurLog pour voir sa position';
-  toast(t);window.scrollTo({top:0,behavior:'smooth'});
+  toast(t);window.scrollTo({top:0,behavior:'smooth'});if(menace)sosMenace(r);
   if('Notification' in window&&Notification.permission=='granted'){const o={body:b,icon:'icon-192.png',badge:'icon-192.png',tag:'sos-'+r.id+(menace?'-m':''),requireInteraction:true,renotify:true,vibrate:[800,200,800,200,800]};
     try{const w=await Promise.race([navigator.serviceWorker.ready,new Promise((_,j)=>setTimeout(j,2000))]);await w.showNotification(t,o)}catch(e){try{new Notification(t,o)}catch(x){}}}
 }
@@ -843,9 +846,9 @@ function drawSos(){
     return `<div class="card sosc${mn?' menace':''}" role=alert><b>${mn?`⚠️ ${esc(r.name||'Un agent')} est MENACÉ`:'🆘 '+(m?'Votre alerte est en cours : votre position est transmise':esc(r.name||'Un agent')+' est en danger')}</b>
       ${mn?`<div><b>Il a fait semblant d'annuler son alerte sous la contrainte${r.duressAt?' à '+hm(r.duressAt):''}.</b> Ne l'appelez pas : envoyez de l'aide.</div>`:''}<div>${r.siteName?esc(r.siteName)+' · ':''}alerte depuis ${hm(r.atClient||r.at)}</div>
       <div class=m>${p?`Position ${ag?'reçue il y a '+ag+' min':'reçue à l\'instant'}${r.accuracy?' (±'+r.accuracy+' m)':''}`:'Position en attente…'}</div>
-      <div class=acts>${p?`<a class=btn href="${gmap(r.lat,r.lng)}" target=_blank rel=noopener>📍 Voir ${m?'ma':'sa'} position</a>`:''}${m||me.role=='admin'?`<button class="${m?'':'s'}" data-sosend="${esc(r.id)}" data-mine="${m?1:''}">${m?'✔ Je suis en sécurité':'Clôturer l\'alerte'}</button>`:''}</div></div>`}).join('');
-  b.onclick=e=>{const x=e.target.closest('[data-sosend]');if(x)sosEnd(x.dataset.sosend,!!x.dataset.mine)};
-  const f=document.getElementById('sosbtn');if(f)f.hidden=!!own&&!hid;
+      <div class=acts>${p?`<a class=btn href="${gmap(r.lat,r.lng)}" target=_blank rel=noopener>📍 Voir ${m?'ma':'sa'} position</a>`:''}${m?'':`<button class=d data-sosmap="${esc(r.id)}">🗺 Suivre en direct</button>`}${m||me.role=='admin'?`<button class="${m?'':'s'}" data-sosend="${esc(r.id)}" data-mine="${m?1:''}">${m?'✔ Je suis en sécurité':'Clôturer l\'alerte'}</button>`:''}</div></div>`}).join('');
+  b.onclick=e=>{const y=e.target.closest('[data-sosmap]');if(y)return sosMap(y.dataset.sosmap);const x=e.target.closest('[data-sosend]');if(x)sosEnd(x.dataset.sosend,!!x.dataset.mine)};
+  const f=document.getElementById('sosbtn');if(f)f.hidden=!!own&&!hid;sosMapUpd();
 }
 function watchSos(){
   if(unSos)unSos();sosFirst=true;
@@ -863,6 +866,46 @@ function watchSos(){
     sosFirst=false;drawSos();
   },()=>{});
   if(!sosIv)sosIv=setInterval(drawSos,30000);
+}
+
+// Carte en direct d'un agent en alerte : accessible à TOUS (agents et admins), se met à jour toute seule
+let sosM=null;
+const fmtD=d=>d<1000?Math.round(d)+' m':(d/1000).toFixed(1).replace('.',',')+' km';
+async function sosMap(id){
+  try{await lmap()}catch(e){return toast(e.message)}
+  sosMapClose();
+  const ov=document.createElement('div');ov.id='sosmapov';ov.className='sosmapov';
+  ov.innerHTML=`<div class=smh><b id=smt></b><button class=s id=smx>Fermer</button></div><div id=smp></div><div class=smf><span id=smi class=m></span><a class=btn id=smg target=_blank rel=noopener>🧭 Itinéraire</a></div>`;
+  document.body.append(ov);
+  const https=location.protocol=='https:',mp=L.map('smp',{zoomControl:true});
+  L.tileLayer(https?'https://tile.openstreetmap.org/{z}/{x}/{y}.png':'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:https?'© OpenStreetMap':'© Esri'}).addTo(mp);
+  mp.setView([43.3442,3.2158],13);
+  const st={id,mp,mk:null,ci:null,tr:L.polyline([],{color:'#e5484d',weight:3,opacity:.7}).addTo(mp),me:null,first:true,wid:null};sosM=st;
+  if(navigator.geolocation)st.wid=navigator.geolocation.watchPosition(p=>{if(sosM!==st)return;const c=[p.coords.latitude,p.coords.longitude];
+    if(st.me)st.me.setLatLng(c);else st.me=L.circleMarker(c,{radius:8,color:'#fff',weight:3,fillColor:'#2ecc71',fillOpacity:1}).bindTooltip('Vous').addTo(mp);sosMapUpd()},()=>{},{enableHighAccuracy:true,maximumAge:10000});
+  ov.querySelector('#smx').onclick=sosMapClose;
+  setTimeout(()=>mp.invalidateSize(),200);sosMapUpd();
+}
+function sosMapClose(){const st=sosM;sosM=null;if(st){if(st.wid!=null)navigator.geolocation.clearWatch(st.wid);st.mp.remove()}document.getElementById('sosmapov')?.remove()}
+function sosMapUpd(){
+  const st=sosM;if(!st)return;const r=sosAct.find(x=>x.id==st.id),t=document.getElementById('smt'),inf=document.getElementById('smi');if(!t)return;
+  if(!r){t.textContent='✔ Alerte terminée';inf.textContent='Cette alerte a été clôturée.';return}
+  const mn=r.duress&&r.agentId!=me.id;t.textContent=(mn?'⚠️ ':'🆘 ')+(r.name||'Agent')+(mn?' — MENACÉ':' — en danger');
+  if(r.lat==null||r.lng==null){inf.textContent='Position en attente…';return}
+  const c=[r.lat,r.lng];
+  if(!st.mk){st.mk=L.marker(c,{icon:L.divIcon({html:`<div class="ag sosag">${mn?'⚠️':'🆘'}</div>`,className:'',iconSize:[34,34],iconAnchor:[17,17]}),zIndexOffset:1000}).bindTooltip(r.name||'',{permanent:true,direction:'top',offset:[0,-16]}).addTo(st.mp);
+    st.ci=L.circle(c,{radius:r.accuracy||20,color:'#e5484d',weight:1,fillOpacity:.15}).addTo(st.mp)}
+  else{st.mk.setLatLng(c);st.ci.setLatLng(c).setRadius(r.accuracy||20)}
+  const ll=st.tr.getLatLngs(),l=ll[ll.length-1];if(!l||l.lat!=c[0]||l.lng!=c[1])st.tr.addLatLng(c);   // trajet suivi depuis l'ouverture de la carte
+  if(st.first){st.first=false;st.mp.setView(c,17)}
+  const ag=r.posAt?Math.round((Date.now()-tm(r.posAt))/60000):0;let d='';if(st.me){const m=st.me.getLatLng();d=' · à '+fmtD(hv(m.lat,m.lng,c[0],c[1]))+' de vous'}
+  inf.textContent=`Position ${ag?'il y a '+ag+' min':'à l\'instant'}${r.accuracy?' (±'+r.accuracy+' m)':''}${d}`;
+  document.getElementById('smg').href=`https://www.google.com/maps/dir/?api=1&destination=${c[0]},${c[1]}`;
+}
+function sosMenace(r){   // alerte plein écran quand un collègue est menacé
+  document.getElementById('sosmen')?.remove();const ov=document.createElement('div');ov.id='sosmen';ov.className='sosov';
+  ov.innerHTML=`<div class="card sosc menace" role=alertdialog style="margin:0!important"><h2 style="margin-top:0">⚠️ ${esc(r.name||'Un agent')} est MENACÉ</h2><p><b>Il a fait semblant d'annuler son alerte sous la contrainte.</b></p><p>Ne l'appelez pas : envoyez de l'aide.</p>${r.siteName?`<p>📍 ${esc(r.siteName)}</p>`:''}<button class="d big" id=smgo>🗺 Voir où il est (en direct)</button><button class="s big" id=smok style="margin-top:10px">J'ai compris</button></div>`;
+  document.body.append(ov);ov.querySelector('#smgo').onclick=()=>{ov.remove();sosMap(r.id)};ov.querySelector('#smok').onclick=()=>ov.remove();
 }
 
 // ---------- Interface administrateur ----------
