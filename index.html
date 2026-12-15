@@ -86,6 +86,7 @@ a[data-a]{display:inline-block;padding:6px 5px}
 #sosbtn{position:fixed;right:14px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:30;width:auto;margin:0;padding:14px 20px;border-radius:999px;background:#d92d33;color:#fff;font-weight:800;font-size:16px;box-shadow:0 6px 20px #000a,0 0 0 3px #ff6b6b55}
 #sosb{position:sticky;top:0;z-index:20}.sosc{border:2px solid var(--r)!important;background:#3a0d14!important;margin:8px 14px!important}
 .sosc a.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;background:var(--b);color:#fff;font-weight:700;text-decoration:none}
+.rfl{margin-top:6px;padding:6px 8px;border-radius:8px;background:#ffffff1a}.rfme{margin-top:6px;font-weight:700;color:#7dffa8}
 .sosc.menace{border-color:#ffb545!important;background:#4a1d05!important;animation:pul 1s infinite alternate}@keyframes pul{to{box-shadow:0 0 0 4px #ffb54588}}
 .sosmapov{position:fixed;inset:0;z-index:95;background:var(--bg);display:flex;flex-direction:column}#smp{flex:1;min-height:200px}
 .smh,.smf{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 14px;background:#3a0d14;border-color:var(--r)}.smh{padding-top:calc(10px + env(safe-area-inset-top));font-size:17px}.smf{flex-wrap:wrap;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
@@ -100,7 +101,7 @@ a[data-a]{display:inline-block;padding:6px 5px}
 <script>setTimeout(()=>{const l=document.getElementById('ld');if(l)l.innerHTML='Impossible de démarrer SecurLog. Vérifiez la connexion Internet et que la page est ouverte en https.'},8000)</script>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,getDoc,getDocs,getDocsFromCache,setDoc,addDoc,updateDoc,collection,query,where,orderBy,limit,serverTimestamp,Timestamp,arrayUnion,arrayRemove,writeBatch,getCountFromServer,enableNetwork,disableNetwork,waitForPendingWrites,onSnapshot,getDocsFromServer,deleteDoc} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,getDoc,getDocs,getDocsFromCache,setDoc,addDoc,updateDoc,collection,query,where,orderBy,limit,serverTimestamp,Timestamp,arrayUnion,arrayRemove,writeBatch,getCountFromServer,enableNetwork,disableNetwork,waitForPendingWrites,onSnapshot,getDocsFromServer,deleteDoc,deleteField} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 const firebaseConfig={apiKey:"AIzaSyAFyA-8QK5zgY4UtcUCbZmvBj7aFKKx6yE",authDomain:"securlog-v2.firebaseapp.com",projectId:"securlog-v2",storageBucket:"securlog-v2.firebasestorage.app",messagingSenderId:"1053944689593",appId:"1:1053944689593:web:fb9d2b206d315bf4d4fc68"};
 // ====== COMPTE ADMINISTRATEUR : modifiez ici l'identifiant et le mot de passe AVANT la première connexion ======
 const ADMIN={id:'admin',password:'1234',name:'Administrateur'};
@@ -829,6 +830,25 @@ function sosTrack(id){   // position transmise pendant l'alerte uniquement (tout
       updateDoc(doc(db,'helpRequests',id),{lat:c.latitude,lng:c.longitude,accuracy:Math.round(c.accuracy),posAt:Timestamp.now()}).catch(()=>{})},
     e=>{if(e.code==1&&!sosHid())toast('Localisation refusée : l\'alerte est partie SANS position. Autorisez la localisation pour SecurLog.')},{enableHighAccuracy:true,maximumAge:0,timeout:20000});
 }
+const rfL=r=>Object.entries(r.renforts||{}).map(([k,v])=>({id:k,...v})).sort((a,b)=>tm(a.at)-tm(b.at));
+function noHtml(r){const l=Object.values(r.indispos||{}).sort((a,b)=>tm(a.at)-tm(b.at));return l.length?`<div class=m style="margin-top:4px">✋ Ne peuvent pas y aller : ${l.map(x=>esc(x.name||'?')).join(' · ')}</div>`:''}
+function rfHtml(r,mine){const l=rfL(r);if(!l.length)return mine?'<div class=m>Aucun renfort annoncé pour l\'instant.</div>':'';
+  return `<div class=rfl><b>🚨 ${mine?'Renfort en route':'Partis en renfort'} :</b> ${l.map(x=>esc(x.name||x.id)+(x.role=='admin'?' (admin)':'')+' à '+hm(x.at)).join(' · ')}</div>`}
+function sosGo(id){   // « J'y vais » : les administrateurs sont prévenus, la sonnerie s'arrête sur ce téléphone
+  const r=sosAct.find(x=>x.id==id);if(!r||!me)return;
+  andCall('alarmeOff',id);try{navigator.vibrate?.(0)}catch(e){}
+  if(r.renforts&&r.renforts[me.id])return;
+  r.renforts={...(r.renforts||{}),[me.id]:{name:me.name||me.id,role:me.role||'agent',at:Timestamp.now()}};
+  const u={['renforts.'+me.id]:{name:me.name||me.id,role:me.role||'agent',at:Timestamp.now()}};if(r.indispos&&r.indispos[me.id]){u['indispos.'+me.id]=deleteField();delete r.indispos[me.id]}W(updateDoc(doc(db,'helpRequests',id),u));
+  toast('🚨 Les administrateurs sont prévenus que vous partez en renfort');document.getElementById('sosmen')?.remove();drawSos();
+}
+function sosNo(id){   // « Je ne peux pas y aller » : la sonnerie s'arrête, les administrateurs le voient
+  const r=sosAct.find(x=>x.id==id);if(!r||!me)return;
+  andCall('alarmeOff',id);try{navigator.vibrate?.(0)}catch(e){}
+  if(r.indispos&&r.indispos[me.id])return;const v={name:me.name||me.id,role:me.role||'agent',at:Timestamp.now()};
+  r.indispos={...(r.indispos||{}),[me.id]:v};W(updateDoc(doc(db,'helpRequests',id),{['indispos.'+me.id]:v}));
+  toast('C\'est noté : les administrateurs savent que vous ne pouvez pas y aller');document.getElementById('sosmen')?.remove();drawSos();
+}
 function sosStop(){andCall('sosStop');localStorage.removeItem('sl_sos');localStorage.removeItem('sl_sosh');if(sosW!=null){navigator.geolocation.clearWatch(sosW);sosW=null}}
 function askCode(title){return new Promise(res=>{const ov=document.createElement('div');ov.className='sosov';
   ov.innerHTML=`<form class=card autocomplete=off><h3 style="margin-top:0">${esc(title)}</h3><label class=m>Code de fin d'alerte<input id=sosc type=password inputmode=numeric autocomplete=off maxlength=12 required style="font-size:26px;text-align:center;letter-spacing:8px"></label><button class=big>Valider</button><button type=button class="s big" id=soscx style="margin-top:10px">Retour</button></form>`;
@@ -855,8 +875,9 @@ function drawSos(){
     return `<div class="card sosc${mn?' menace':''}" role=alert><b>${mn?`⚠️ ${esc(r.name||'Un agent')} est MENACÉ`:'🆘 '+(m?'Votre alerte est en cours : votre position est transmise':esc(r.name||'Un agent')+' est en danger')}</b>
       ${mn?`<div><b>Il a fait semblant d'annuler son alerte sous la contrainte${r.duressAt?' à '+hm(r.duressAt):''}.</b> Ne l'appelez pas : envoyez de l'aide.</div>`:''}<div>${r.siteName?esc(r.siteName)+' · ':''}alerte depuis ${hm(r.atClient||r.at)}</div>
       <div class=m>${p?`Position ${ag?'reçue il y a '+ag+' min':'reçue à l\'instant'}${r.accuracy?' (±'+r.accuracy+' m)':''}`:'Position en attente…'}</div>
-      <div class=acts>${p?`<a class=btn href="${gmap(r.lat,r.lng)}" target=_blank rel=noopener>📍 Voir ${m?'ma':'sa'} position</a>`:''}${m?'':`<button class=d data-sosmap="${esc(r.id)}">🗺 Suivre en direct</button>`}${m||me.role=='admin'?`<button class="${m?'':'s'}" data-sosend="${esc(r.id)}" data-mine="${m?1:''}">${m?'✔ Je suis en sécurité':'Clôturer l\'alerte'}</button>`:''}</div></div>`}).join('');
-  b.onclick=e=>{const y=e.target.closest('[data-sosmap]');if(y)return sosMap(y.dataset.sosmap);const x=e.target.closest('[data-sosend]');if(x)sosEnd(x.dataset.sosend,!!x.dataset.mine)};
+      ${m||me.role=='admin'?rfHtml(r,m):''}${!m&&me.role=='admin'?noHtml(r):''}${!m&&!(r.renforts&&r.renforts[me.id])&&r.indispos&&r.indispos[me.id]?'<div class=m style="margin-top:6px">✋ Vous avez indiqué ne pas pouvoir y aller.</div>':''}${!m&&r.renforts&&r.renforts[me.id]?`<div class=rfme>✅ Vous partez en renfort (depuis ${hm(r.renforts[me.id].at)})</div>`:''}
+      <div class=acts>${!m&&!(r.renforts&&r.renforts[me.id])?`<button class="d big" data-sosgo="${esc(r.id)}">🚨 J'y vais (renfort)</button>${r.indispos&&r.indispos[me.id]?'':`<button class="s" data-sosno="${esc(r.id)}">✋ Je ne peux pas y aller</button>`}`:''}${p?`<a class=btn href="${gmap(r.lat,r.lng)}" target=_blank rel=noopener>📍 Voir ${m?'ma':'sa'} position</a>`:''}${m?'':`<button class=d data-sosmap="${esc(r.id)}">🗺 Suivre en direct</button>`}${m||me.role=='admin'?`<button class="${m?'':'s'}" data-sosend="${esc(r.id)}" data-mine="${m?1:''}">${m?'✔ Je suis en sécurité':'Clôturer l\'alerte'}</button>`:''}</div></div>`}).join('');
+  b.onclick=e=>{const g=e.target.closest('[data-sosgo]');if(g)return sosGo(g.dataset.sosgo);const no=e.target.closest('[data-sosno]');if(no)return sosNo(no.dataset.sosno);const y=e.target.closest('[data-sosmap]');if(y)return sosMap(y.dataset.sosmap);const x=e.target.closest('[data-sosend]');if(x)sosEnd(x.dataset.sosend,!!x.dataset.mine)};
   const f=document.getElementById('sosbtn');if(f)f.hidden=!!own&&!hid;sosMapUpd();
 }
 function watchSos(){
@@ -869,6 +890,9 @@ function watchSos(){
     sosAct.forEach(r=>{if(r.agentId==me.id)return;
       if(r.duress&&!vu[r.id+'-m']){vu[r.id+'-m']=vu[r.id]=n;alertSos(r,true)}
       else if(!vu[r.id]){vu[r.id]=n;alertSos(r)}});
+    if(me.role=='admin')sosAct.forEach(r=>{if(r.agentId==me.id)return;rfL(r).forEach(x=>{const k=r.id+'-r-'+x.id;if(vu[k])return;vu[k]=n;
+      if(!sosFirst&&x.id!=me.id){const t='🚨 '+(x.name||x.id)+' part en renfort',b='auprès de '+(r.name||'l\'agent en alerte')+(r.siteName?' · '+r.siteName:'');toast(t+' '+b);
+        if('Notification' in window&&Notification.permission=='granted'&&!AND)navigator.serviceWorker?.ready.then(w=>w.showNotification(t,{body:b,icon:'icon-192.png',tag:k})).catch(()=>{})}})});
     for(const k in vu)if(n-vu[k]>7*864e5)delete vu[k];LS('sl_sosvu',vu);
     if(!sosFirst)s.docChanges().forEach(c=>{if(c.type=='removed'){const r=c.doc.data();if(r.agentId!=me.id)toast('✔ Fin d\'alerte pour '+(r.name||'un agent'))}});
     const own=localStorage.sl_sos;if(own&&s.metadata&&!s.metadata.fromCache&&!sosAct.some(r=>r.id==own)){const h=sosHid();sosStop();if(!h)toast('Votre alerte a été clôturée')}
@@ -913,8 +937,8 @@ function sosMapUpd(){
 }
 function sosMenace(r){   // alerte plein écran quand un collègue est menacé
   document.getElementById('sosmen')?.remove();const ov=document.createElement('div');ov.id='sosmen';ov.className='sosov';
-  ov.innerHTML=`<div class="card sosc menace" role=alertdialog style="margin:0!important"><h2 style="margin-top:0">⚠️ ${esc(r.name||'Un agent')} est MENACÉ</h2><p><b>Il a fait semblant d'annuler son alerte sous la contrainte.</b></p><p>Ne l'appelez pas : envoyez de l'aide.</p>${r.siteName?`<p>📍 ${esc(r.siteName)}</p>`:''}<button class="d big" id=smgo>🗺 Voir où il est (en direct)</button><button class="s big" id=smok style="margin-top:10px">J'ai compris</button></div>`;
-  document.body.append(ov);ov.querySelector('#smgo').onclick=()=>{ov.remove();sosMap(r.id)};ov.querySelector('#smok').onclick=()=>ov.remove();
+  ov.innerHTML=`<div class="card sosc menace" role=alertdialog style="margin:0!important"><h2 style="margin-top:0">⚠️ ${esc(r.name||'Un agent')} est MENACÉ</h2><p><b>Il a fait semblant d'annuler son alerte sous la contrainte.</b></p><p>Ne l'appelez pas : envoyez de l'aide.</p>${r.siteName?`<p>📍 ${esc(r.siteName)}</p>`:''}<button class="d big" id=smrf>🚨 J'y vais (renfort)</button><button class="s big" id=smno style="margin-top:10px">✋ Je ne peux pas y aller</button><button class="d big" id=smgo style="margin-top:10px">🗺 Voir où il est (en direct)</button><button class="s big" id=smok style="margin-top:10px">J'ai compris</button></div>`;
+  document.body.append(ov);ov.querySelector('#smgo').onclick=()=>{ov.remove();sosMap(r.id)};ov.querySelector('#smok').onclick=()=>ov.remove();ov.querySelector('#smrf').onclick=()=>{ov.remove();sosGo(r.id)};ov.querySelector('#smno').onclick=()=>{ov.remove();sosNo(r.id)};if(r.renforts&&r.renforts[me.id])ov.querySelector('#smrf').remove();
 }
 
 // ---------- Interface administrateur ----------
