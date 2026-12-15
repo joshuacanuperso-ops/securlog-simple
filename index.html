@@ -86,6 +86,7 @@ a[data-a]{display:inline-block;padding:6px 5px}
 #sosbtn{position:fixed;right:14px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:30;width:auto;margin:0;padding:14px 20px;border-radius:999px;background:#d92d33;color:#fff;font-weight:800;font-size:16px;box-shadow:0 6px 20px #000a,0 0 0 3px #ff6b6b55}
 #sosb{position:sticky;top:0;z-index:20}.sosc{border:2px solid var(--r)!important;background:#3a0d14!important;margin:8px 14px!important}
 .sosc a.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;background:var(--b);color:#fff;font-weight:700;text-decoration:none}
+.sosc.menace{border-color:#ffb545!important;background:#4a1d05!important;animation:pul 1s infinite alternate}@keyframes pul{to{box-shadow:0 0 0 4px #ffb54588}}
 .sosov{position:fixed;inset:0;z-index:100;background:#000c;display:grid;place-items:center;padding:16px}.sosov .card{max-width:440px;width:100%;text-align:center}
 @media(min-width:900px){#sosbtn{bottom:24px;right:24px}}
 .upd{position:fixed;left:12px;right:12px;top:calc(8px + env(safe-area-inset-top));z-index:90;display:flex;gap:10px;align-items:center;justify-content:space-between;background:#13223f;border:2px solid var(--b);border-radius:14px;padding:10px 14px;box-shadow:0 8px 24px #000a}.upd button{width:auto;margin:0}@media(min-width:900px){.upd{left:auto;width:420px}}
@@ -783,13 +784,17 @@ async function runDetail(e){const p=document.getElementById('h'+e.id);if(!p)retu
   catch(x){p.innerHTML='<p class=w>'+esc(errm(x))+'</p>'}}
 
 // ---------- Alerte danger : la position n'est envoyée QUE quand l'agent appuie sur « Danger » ----------
+// Fin d'alerte protégée par code. Code de menace : l'alerte SEMBLE terminée sur le téléphone de l'agent,
+// mais elle continue chez tous les autres (« agent menacé ») et sa position reste transmise.
+const SOS_FIN='091010',SOS_MENACE='1234';
 let unSos=null,sosW=null,sosT=0,sosFirst=true,sosAct=[],sosSnd=false,sosIv=null;
 const gmap=(a,b)=>`https://www.google.com/maps/search/?api=1&query=${a},${b}`;
+const sosHid=()=>localStorage.sl_sosh||'';
 function siren(){if(sosSnd)return;sosSnd=true;
   try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.type='square';g.gain.value=.2;o.connect(g);g.connect(a.destination);o.start();let k=0;
     const iv=setInterval(()=>{o.frequency.value=k++%2?650:1000;if(k>20){clearInterval(iv);o.stop();a.close();sosSnd=false}},250)}catch(e){sosSnd=false}}
 function sosDlg(){
-  if(localStorage.sl_sos)return toast('Votre alerte est déjà en cours');
+  if(localStorage.sl_sos&&!sosHid())return toast('Votre alerte est déjà en cours');
   const ov=document.createElement('div');ov.className='sosov';let n=5;
   ov.innerHTML=`<div class=card role=alertdialog aria-labelledby=sost><h2 id=sost style="color:var(--r);margin-top:0">🆘 Alerte danger</h2><p>Votre position va être envoyée à <b>tous les agents et tous les administrateurs</b>.</p><p style="font-size:20px">Envoi automatique dans <b id=sosn>5</b> s</p><button class="d big" id=sosgo>Envoyer l'alerte maintenant</button><button class="s big" id=sosno style="margin-top:10px">Annuler</button></div>`;
   document.body.append(ov);
@@ -798,6 +803,8 @@ function sosDlg(){
   ov.querySelector('#sosgo').onclick=send;ov.querySelector('#sosno').onclick=close;
 }
 function sosSend(){
+  const h=sosHid();
+  if(h){localStorage.removeItem('sl_sosh');updateDoc(doc(db,'helpRequests',h),{relanceAt:Timestamp.now()}).catch(()=>{});toast('🆘 Alerte envoyée à tous les agents et administrateurs');sosTrack(h);return drawSos()}   // alerte (menace) toujours active : on la rend de nouveau visible
   const id=uid();localStorage.sl_sos=id;
   W(setDoc(doc(db,'helpRequests',id),{kind:'sos',status:'sos',login:me.id,agentId:me.id,name:me.name||me.id,role:me.role||'agent',siteName:null,lat:null,lng:null,accuracy:null,posAt:null,at:serverTimestamp(),atClient:Timestamp.now(),device:navigator.userAgent.slice(0,120)}));
   toast('🆘 Alerte envoyée à tous les agents et administrateurs');sosTrack(id);
@@ -808,27 +815,37 @@ function sosTrack(id){   // position transmise pendant l'alerte uniquement (tout
   if(sosW!=null||!navigator.geolocation)return;let first=true;
   sosW=navigator.geolocation.watchPosition(p=>{if(!first&&Date.now()-sosT<15000)return;first=false;sosT=Date.now();const c=p.coords;
       updateDoc(doc(db,'helpRequests',id),{lat:c.latitude,lng:c.longitude,accuracy:Math.round(c.accuracy),posAt:Timestamp.now()}).catch(()=>{})},
-    e=>{if(e.code==1)toast('Localisation refusée : l\'alerte est partie SANS position. Autorisez la localisation pour SecurLog.')},{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+    e=>{if(e.code==1&&!sosHid())toast('Localisation refusée : l\'alerte est partie SANS position. Autorisez la localisation pour SecurLog.')},{enableHighAccuracy:true,maximumAge:0,timeout:20000});
 }
-function sosStop(){localStorage.removeItem('sl_sos');if(sosW!=null){navigator.geolocation.clearWatch(sosW);sosW=null}}
-function sosEnd(id,mine){
-  if(!confirm(mine?'Mettre fin à votre alerte ? (vous êtes en sécurité)':'Clôturer cette alerte ?'))return;
-  W(updateDoc(doc(db,'helpRequests',id),{status:'sos_fin',endedAt:serverTimestamp(),endedBy:me.name||me.id}));if(mine)sosStop();toast('Alerte terminée');
+function sosStop(){localStorage.removeItem('sl_sos');localStorage.removeItem('sl_sosh');if(sosW!=null){navigator.geolocation.clearWatch(sosW);sosW=null}}
+function askCode(title){return new Promise(res=>{const ov=document.createElement('div');ov.className='sosov';
+  ov.innerHTML=`<form class=card autocomplete=off><h3 style="margin-top:0">${esc(title)}</h3><label class=m>Code de fin d'alerte<input id=sosc type=password inputmode=numeric autocomplete=off maxlength=12 required style="font-size:26px;text-align:center;letter-spacing:8px"></label><button class=big>Valider</button><button type=button class="s big" id=soscx style="margin-top:10px">Retour</button></form>`;
+  document.body.append(ov);const i=ov.querySelector('#sosc');setTimeout(()=>i.focus(),50);
+  ov.querySelector('#soscx').onclick=()=>{ov.remove();res(null)};ov.querySelector('form').onsubmit=e=>{e.preventDefault();ov.remove();res(i.value.trim())}})}
+async function sosEnd(id,mine){
+  const c=await askCode(mine?'Fin de votre alerte':'Clôturer l\'alerte');if(c==null)return;
+  if(c==SOS_FIN){W(updateDoc(doc(db,'helpRequests',id),{status:'sos_fin',endedAt:serverTimestamp(),endedBy:me.name||me.id}));if(mine)sosStop();toast('Alerte terminée');return}
+  if(mine&&c==SOS_MENACE){   // agent menacé : tout a l'air normal sur son écran, l'alerte continue pour les autres
+    localStorage.sl_sosh=id;W(updateDoc(doc(db,'helpRequests',id),{duress:true,duressAt:Timestamp.now()}));toast('Alerte terminée');return drawSos()}
+  toast('Code incorrect : l\'alerte continue');
 }
-async function alertSos(r){
+async function alertSos(r,menace){
   siren();try{navigator.vibrate?.([800,200,800,200,800])}catch(e){}
-  const t='🆘 '+(r.name||'Un agent')+' est en danger',b=(r.siteName?r.siteName+' · ':'')+'Ouvrez SecurLog pour voir sa position';toast(t);window.scrollTo({top:0,behavior:'smooth'});
-  if('Notification' in window&&Notification.permission=='granted'){const o={body:b,icon:'icon-192.png',badge:'icon-192.png',tag:'sos-'+r.id,requireInteraction:true,renotify:true,vibrate:[800,200,800,200,800]};
+  const nm=r.name||'Un agent',t=menace?'⚠️ '+nm+' est MENACÉ':'🆘 '+nm+' est en danger',
+    b=menace?'Il a fait semblant d\'annuler son alerte sous la contrainte. Ne l\'appelez pas : envoyez de l\'aide.':(r.siteName?r.siteName+' · ':'')+'Ouvrez SecurLog pour voir sa position';
+  toast(t);window.scrollTo({top:0,behavior:'smooth'});
+  if('Notification' in window&&Notification.permission=='granted'){const o={body:b,icon:'icon-192.png',badge:'icon-192.png',tag:'sos-'+r.id+(menace?'-m':''),requireInteraction:true,renotify:true,vibrate:[800,200,800,200,800]};
     try{const w=await Promise.race([navigator.serviceWorker.ready,new Promise((_,j)=>setTimeout(j,2000))]);await w.showNotification(t,o)}catch(e){try{new Notification(t,o)}catch(x){}}}
 }
 function drawSos(){
-  const b=document.getElementById('sosb');if(!b||!me)return;const own=localStorage.sl_sos;
-  b.innerHTML=sosAct.map(r=>{const m=r.agentId==me.id,p=r.lat!=null&&r.lng!=null,ag=r.posAt?Math.round((Date.now()-tm(r.posAt))/60000):null;
-    return `<div class="card sosc" role=alert><b>🆘 ${m?'Votre alerte est en cours : votre position est transmise':esc(r.name||'Un agent')+' est en danger'}</b><div>${r.siteName?esc(r.siteName)+' · ':''}depuis ${hm(r.atClient||r.at)}</div>
+  const b=document.getElementById('sosb');if(!b||!me)return;const own=localStorage.sl_sos,hid=sosHid();
+  b.innerHTML=sosAct.filter(r=>!(r.agentId==me.id&&r.id==hid)).map(r=>{const m=r.agentId==me.id,p=r.lat!=null&&r.lng!=null,ag=r.posAt?Math.round((Date.now()-tm(r.posAt))/60000):null,mn=r.duress&&!m;
+    return `<div class="card sosc${mn?' menace':''}" role=alert><b>${mn?`⚠️ ${esc(r.name||'Un agent')} est MENACÉ`:'🆘 '+(m?'Votre alerte est en cours : votre position est transmise':esc(r.name||'Un agent')+' est en danger')}</b>
+      ${mn?`<div><b>Il a fait semblant d'annuler son alerte sous la contrainte${r.duressAt?' à '+hm(r.duressAt):''}.</b> Ne l'appelez pas : envoyez de l'aide.</div>`:''}<div>${r.siteName?esc(r.siteName)+' · ':''}alerte depuis ${hm(r.atClient||r.at)}</div>
       <div class=m>${p?`Position ${ag?'reçue il y a '+ag+' min':'reçue à l\'instant'}${r.accuracy?' (±'+r.accuracy+' m)':''}`:'Position en attente…'}</div>
       <div class=acts>${p?`<a class=btn href="${gmap(r.lat,r.lng)}" target=_blank rel=noopener>📍 Voir ${m?'ma':'sa'} position</a>`:''}${m||me.role=='admin'?`<button class="${m?'':'s'}" data-sosend="${esc(r.id)}" data-mine="${m?1:''}">${m?'✔ Je suis en sécurité':'Clôturer l\'alerte'}</button>`:''}</div></div>`}).join('');
   b.onclick=e=>{const x=e.target.closest('[data-sosend]');if(x)sosEnd(x.dataset.sosend,!!x.dataset.mine)};
-  const f=document.getElementById('sosbtn');if(f)f.hidden=!!own;
+  const f=document.getElementById('sosbtn');if(f)f.hidden=!!own&&!hid;
 }
 function watchSos(){
   if(unSos)unSos();sosFirst=true;
@@ -837,10 +854,12 @@ function watchSos(){
   unSos=onSnapshot(query(collection(db,'helpRequests'),where('status','==','sos')),s=>{
     sosAct=list(s).sort((a,b)=>tm(b.atClient)-tm(a.atClient));
     const vu=LS('sl_sosvu')||{},n=Date.now();
-    sosAct.forEach(r=>{if(r.agentId!=me.id&&!vu[r.id]){vu[r.id]=n;alertSos(r)}});
+    sosAct.forEach(r=>{if(r.agentId==me.id)return;
+      if(r.duress&&!vu[r.id+'-m']){vu[r.id+'-m']=vu[r.id]=n;alertSos(r,true)}
+      else if(!vu[r.id]){vu[r.id]=n;alertSos(r)}});
     for(const k in vu)if(n-vu[k]>7*864e5)delete vu[k];LS('sl_sosvu',vu);
     if(!sosFirst)s.docChanges().forEach(c=>{if(c.type=='removed'){const r=c.doc.data();if(r.agentId!=me.id)toast('✔ Fin d\'alerte pour '+(r.name||'un agent'))}});
-    const own=localStorage.sl_sos;if(own&&s.metadata&&!s.metadata.fromCache&&!sosAct.some(r=>r.id==own)){sosStop();toast('Votre alerte a été clôturée')}
+    const own=localStorage.sl_sos;if(own&&s.metadata&&!s.metadata.fromCache&&!sosAct.some(r=>r.id==own)){const h=sosHid();sosStop();if(!h)toast('Votre alerte a été clôturée')}
     sosFirst=false;drawSos();
   },()=>{});
   if(!sosIv)sosIv=setInterval(drawSos,30000);
@@ -909,7 +928,7 @@ const A={
       navigator.geolocation.getCurrentPosition(p=>{const c=[p.coords.latitude,p.coords.longitude];if(mine)mine.remove();mine=L.circleMarker(c,{radius:8,color:'#fff',weight:3,fillColor:'#2ecc71',fillOpacity:1}).bindTooltip('Vous').addTo(mp);mp.setView(c,16)},()=>toast('Position refusée ou indisponible'),{enableHighAccuracy:true,timeout:15000})};
     const draw=async()=>{
       if(cur!='map'||!document.getElementById('mp'))return clearInterval(iv);
-      const [ps,ss,cs]=await Promise.all([rows(query(collection(db,'helpRequests'),where('status','==','sos'))).then(a=>a.map(r=>({id:r.id,agentName:r.name,siteName:r.siteName,lat:r.lat,lng:r.lng,accuracy:r.accuracy,at:r.posAt||r.atClient}))),rows(collection(db,'sites')),rows(query(collection(db,'checkpoints'),where('active','==',true)))]);
+      const [ps,ss,cs]=await Promise.all([rows(query(collection(db,'helpRequests'),where('status','==','sos'))).then(a=>a.map(r=>({id:r.id,agentName:(r.duress?'⚠️ MENACÉ – ':'')+r.name,siteName:r.siteName,lat:r.lat,lng:r.lng,accuracy:r.accuracy,at:r.posAt||r.atClient}))),rows(collection(db,'sites')),rows(query(collection(db,'checkpoints'),where('active','==',true)))]);
       lg.clearLayers();pts=[];agents=[];
       ss.forEach(s=>{const c=ll(s);if(c){L.marker(c,{icon:ic('🏢','#8a9bc4')}).bindPopup(`<b>${esc(s.name||'')}</b><br>${esc(s.address||'')}<br><button data-pl="${s.id}" style="margin-top:6px">🗺 Voir le plan</button>`).addTo(lg);pts.push(c)}});
       cs.forEach(x=>{const c=ll(x);if(c){L.marker(c,{icon:ic(x.position,'#f5a623')}).bindTooltip(x.name||'').addTo(lg);pts.push(c)}});
