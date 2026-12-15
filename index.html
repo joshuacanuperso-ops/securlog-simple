@@ -88,6 +88,7 @@ a[data-a]{display:inline-block;padding:6px 5px}
 .sosc a.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;background:var(--b);color:#fff;font-weight:700;text-decoration:none}
 .sosov{position:fixed;inset:0;z-index:100;background:#000c;display:grid;place-items:center;padding:16px}.sosov .card{max-width:440px;width:100%;text-align:center}
 @media(min-width:900px){#sosbtn{bottom:24px;right:24px}}
+.upd{position:fixed;left:12px;right:12px;top:calc(8px + env(safe-area-inset-top));z-index:90;display:flex;gap:10px;align-items:center;justify-content:space-between;background:#13223f;border:2px solid var(--b);border-radius:14px;padding:10px 14px;box-shadow:0 8px 24px #000a}.upd button{width:auto;margin:0}@media(min-width:900px){.upd{left:auto;width:420px}}
 @media print{body.app{padding:0;background:#fff}body>*:not(#pr){display:none}#pr{position:static}.np{display:none}}
 </style></head><body>
 <div id="ld" style="padding:30px">Chargement de SecurLog…</div>
@@ -1026,6 +1027,12 @@ async function sheet(cps,title){
     ov.querySelector('.pg').insertAdjacentHTML('beforeend',`<div class=qr>${q.createSvgTag({cellSize:5,margin:2,scalable:true})}<b>${esc(c.name)}</b><small>Point n°${c.position}</small></div>`);
   }
 }
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator){   // mise à jour automatique de l'application installée (PWA), même si elle reste ouverte toute la journée
+  const had=!!navigator.serviceWorker.controller;let shown=false;
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{const up=()=>r.update().catch(()=>{});setInterval(up,15*60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)up()});addEventListener('online',up)}).catch(()=>{});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had||shown)return;shown=true;
+    if(!sessionStorage.sl_sess&&!localStorage.sl_sos)return location.reload();   // écran de connexion : recharge directement
+    const d=document.createElement('div');d.className='upd';d.innerHTML='<span>🔄 Nouvelle version de SecurLog disponible</span><button id=updgo>Mettre à jour</button>';document.body.append(d);d.querySelector('#updgo').onclick=()=>location.reload()});
+}
 boot();
 </script></body></html>
