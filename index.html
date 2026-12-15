@@ -524,7 +524,7 @@ async function exportView(){
         if(!G2.has(k))G2.set(k,{name:name[0].toUpperCase()+name.slice(1),items:[]});
         const head=(gr=='jour'?hm(x.occurredAt):fmt(x.occurredAt))+' · '+(x.kind=='run'?'Ronde : '+x.roundName:(x.number||'Entrée')+' · '+(cl[x.category]||x.category));
         if(x.kind=='run'){const s=SC[x.id]||[],n=s.filter(y=>y.anomaly).length;
-          G2.get(k).items.push({head,rows:[['Début',fmt(rT1(x))],['Fin',rT2(x)?fmt(rT2(x)):'Non terminée'],['Agent',an(x)],['Site',x.siteName],['État',(RST[x.runStatus]||x.runStatus)+(x.pointsTotal!=null?` (${x.pointsDone}/${x.pointsTotal} points)`:'')],['Points validés',s.map(y=>scanTxt(y,cn)).join('\n')||'Aucun'],['Anomalies',n?String(n):'Aucune']]});continue}
+          G2.get(k).items.push({head,rows:[['Heure de départ',fmt(rT1(x))],['Heure de retour',rT2(x)?fmt(rT2(x)):'Pas encore rentré'],['Durée',rT2(x)?Math.max(0,Math.round((tm(rT2(x))-tm(rT1(x)))/6e4))+' min':'—'],['Agent',an(x)],['Site',x.siteName],['État',(RST[x.runStatus]||x.runStatus)+(x.pointsTotal!=null?` (${x.pointsDone}/${x.pointsTotal} points)`:'')],['Points validés',s.map(y=>scanTxt(y,cn)).join('\n')||'Aucun'],['Anomalies',n?String(n):'Aucune']]});continue}
         const pj=(x.attachments||[]).map(p=>typeof p=='string'?p:[p.name,p.url].filter(Boolean).join(' : ')).join('\n');
         const rs=[['Date et heure',fmt(x.occurredAt)],['Saisie le',fmt(x.enteredAt||x.createdAt)+(x.wasOffline?' (hors ligne)':'')],['Agent',an(x)],['Site',[x.siteName,x.location].filter(Boolean).join(' · ')],['Catégorie',(cl[x.category]||x.category)+(x.categoryOther?' : '+x.categoryOther:'')],['Gravité',pl[x.priority]||x.priority],['Statut',STL[x.status]||x.status],['Description',x.description]];
         if(x.actions)rs.push(['Mesures prises',x.actions]);
@@ -621,7 +621,7 @@ const G={
 async function run(rid,sid){
   const cps=(await rows(query(collection(db,'checkpoints'),where('siteId','==',sid),where('active','==',true)))).filter(c=>c.roundId==rid).sort((a,b)=>a.position-b.position);
   const rd0=(await getDoc(doc(db,'rounds',rid))).data()||{},noqr=rd0.qr===false,rk=me.id+'|'+rid;
-  const runs=JSON.parse(localStorage.sl_runs||'{}'),id=runs[rk];
+  const runs=JSON.parse(localStorage.sl_runs||'{}'),id=runs[rk];let dep=null;if(id)try{const r=(await getDoc(doc(db,'runs',id))).data();dep=r&&rT1(r)?dt(rT1(r)):null}catch(x){}
   if(noqr)cps.forEach(c=>getDoc(doc(db,'qrSecrets',c.id)).catch(()=>{}));   // garde les jetons pour une validation hors ligne
   const sc=id?await rows(query(collection(db,'scans'),where('runId','==',id),where('agentId','==',me.id))):[];
   const done=new Map(sc.map(s=>[s.checkpointId,s])),nxt=cps.find(c=>!done.has(c.id)),p=await pos(),np=sc.filter(s=>s._p).length;
@@ -631,18 +631,18 @@ async function run(rid,sid){
    ${np?`<p class=w>⏳ ${np} scan(s) en attente de vérification par le serveur</p>`:''}
    <div id=rd></div></div>
    ${id?`<input id=nt placeholder="Observation (optionnelle)"><label><input type=checkbox id=an> Signaler une anomalie sur ce point</label>
-   ${noqr?`<div class=card id=mv>${cps.filter(c=>!done.has(c.id)).map(c=>`<div class=pt><span>${c.position}. <b>${esc(c.name)}</b> <span class=m>${esc(c.locationDesc||'')}</span></span><button data-mv="${esc(c.id)}">Valider</button></div>`).join('')||'<p class=ok>Tous les points sont validés.</p>'}</div>`:'<button class=big id=sc>📷 Scanner un QR code</button>'}<br><br><button class=s id=en>Terminer la ronde</button>`:'<button class=big id=st>Démarrer la ronde</button>'}
+   ${noqr?`<div class=card id=mv>${cps.filter(c=>!done.has(c.id)).map(c=>`<div class=pt><span>${c.position}. <b>${esc(c.name)}</b> <span class=m>${esc(c.locationDesc||'')}</span></span><button data-mv="${esc(c.id)}">Valider</button></div>`).join('')||'<p class=ok>Tous les points sont validés.</p>'}</div>`:'<button class=big id=sc>📷 Scanner un QR code</button>'}<div class=card>${dep?`<p class=m>Départ déclaré : <b>${fmt(dep)}</b></p>`:''}<label class=m>Heure de retour<input type=datetime-local id=hr value="${lci(new Date())}" max="${lci(new Date())}" min="${lci(dep||new Date(Date.now()-864e5))}"></label><button class=s id=en>Terminer la ronde (retour)</button></div>`:`<div class=card><label class=m>Heure de départ<input type=datetime-local id=hd value="${lci(new Date())}" max="${lci(new Date())}" min="${lci(new Date(Date.now()-864e5))}"></label><button class=big id=st>Démarrer la ronde (départ)</button></div>`}
    <p class=m>${noqr?'Ronde sans QR code : validez chaque point une fois sur place.':'La proximité GPS ne valide rien : seul le scan du QR code compte.'} Aucune limite de temps : la ronde reste ouverte jusqu'à ce que vous la terminiez.</p>`;
   $('#bk').onclick=()=>go('ro');$('#rd').innerHTML=cpv(p);live(q=>{const e=$('#rd');if(e)e.innerHTML=cpv(q)});
   if($('#st'))$('#st').onclick=()=>{const n=uid();runs[rk]=n;localStorage.sl_runs=JSON.stringify(runs);
-    W(setDoc(doc(db,'runs',n),{roundId:rid,siteId:sid,agentId:me.id,agentName:me.name||'',status:'en_cours',roundName:rd0.name||'',startedClient:Timestamp.now(),startedAt:serverTimestamp(),endedAt:null}));setTimeout(()=>run(rid,sid),200)};
+    W(setDoc(doc(db,'runs',n),{roundId:rid,siteId:sid,agentId:me.id,agentName:me.name||'',status:'en_cours',roundName:rd0.name||'',startedClient:Timestamp.fromDate(pickT('#hd')),startedAt:serverTimestamp(),endedAt:null}));setTimeout(()=>run(rid,sid),200)};
   if($('#mv'))$('#mv').onclick=async e=>{const cp=e.target.dataset.mv;if(!cp)return;$('#mv').querySelectorAll('button').forEach(b=>b.disabled=true);
     let tok;try{tok=(await getDoc(doc(db,'qrSecrets',cp))).data()?.token}catch(x){}
     if(!tok){toast('Point indisponible : reconnectez-vous à Internet puis réessayez');return run(rid,sid)}
     await saveScan(id,rid,sid,cp,tok,true);run(rid,sid)};
   if($('#sc'))$('#sc').onclick=()=>scan(id,rid,sid,cps,()=>run(rid,sid));
   if($('#en'))$('#en').onclick=()=>{const full=done.size>=cps.length;if(!full&&!confirm('Il reste '+(cps.length-done.size)+' point(s) à valider. Terminer quand même la ronde ?'))return;
-    W(updateDoc(doc(db,'runs',id),{status:full?'terminee':'incomplete',pointsDone:done.size,pointsTotal:cps.length,endedClient:Timestamp.now(),endedAt:serverTimestamp()}));delete runs[rk];localStorage.sl_runs=JSON.stringify(runs);
+    W(updateDoc(doc(db,'runs',id),{status:full?'terminee':'incomplete',pointsDone:done.size,pointsTotal:cps.length,endedClient:Timestamp.fromDate(pickT('#hr',dep)),endedAt:serverTimestamp()}));delete runs[rk];localStorage.sl_runs=JSON.stringify(runs);
     toast(full?'Ronde terminée':'Ronde clôturée (incomplète)');setTimeout(()=>go('ro'),150)};
 }
 async function scan(id,rid,sid,cps,done){
@@ -767,7 +767,7 @@ async function adminPlan(){
 const RST={en_cours:'En cours',terminee:'Terminée',incomplete:'Incomplète'},rT1=r=>r.startedClient||r.startedAt,rT2=r=>r.endedClient||r.endedAt;
 const runEntry=(r,rn,sn)=>({...r,kind:'run',occurredAt:rT1(r),authorId:r.agentId,authorName:r.agentName||r.agentId,siteName:r.siteName||sn[r.siteId]||'',category:'ronde',priority:'normale',runStatus:r.status,status:r.status=='en_cours'?'en_cours':'clos',number:'Ronde',roundName:r.roundName||rn[r.roundId]||'Ronde',description:'Ronde '+(r.roundName||rn[r.roundId]||'')});
 const runCard=e=>`<div class="card ev" style="border-left:5px solid #2ecc71"><div><span class=bd style="background:#16294d">Ronde</span><span class=bd style="background:${e.runStatus=='incomplete'?'#f5a623':e.runStatus=='terminee'?'#2ecc71':'#62b4ff'};color:#000">${esc(RST[e.runStatus]||e.runStatus)}</span>${e._p?'<span class=w> ⏳ en attente de synchronisation</span>':''}</div>
-  <div style="margin:6px 0"><b>${esc(e.roundName)}</b> · ${hm(e.occurredAt)}${rT2(e)?' – '+hm(rT2(e)):''}</div><div class=m>${esc(e.authorName)} · ${esc(e.siteName)}${e.pointsTotal!=null&&e.pointsDone!=null?' · '+e.pointsDone+'/'+e.pointsTotal+' points':''}</div><button class=s data-rn="${esc(e.id)}">Détail de la ronde</button><div id="h${esc(e.id)}"></div></div>`;
+  <div style="margin:6px 0"><b>${esc(e.roundName)}</b></div><div>Départ <b>${hm(e.occurredAt)}</b> · Retour <b>${rT2(e)?hm(rT2(e)):'pas encore rentré'}</b>${rT2(e)?` <span class=m>(${Math.max(0,Math.round((tm(rT2(e))-tm(e.occurredAt))/6e4))} min)</span>`:''}</div><div class=m>${esc(e.authorName)} · ${esc(e.siteName)}${e.pointsTotal!=null&&e.pointsDone!=null?' · '+e.pointsDone+'/'+e.pointsTotal+' points':''}</div><button class=s data-rn="${esc(e.id)}">Détail de la ronde</button><div id="h${esc(e.id)}"></div></div>`;
 const scanTxt=(s,cn)=>`${hm(s.scannedAt)} · ${s.pointName||cn[s.checkpointId]||'Point'}${s.manual?' (sans QR)':' (QR)'}${s.anomaly?' · ANOMALIE':''}${s.note?' · '+s.note:''}`;
 async function runDetail(e){const p=document.getElementById('h'+e.id);if(!p)return;if(p.innerHTML){p.innerHTML='';return}p.innerHTML='<p class=m>Chargement…</p>';
   try{const q=[where('runId','==',e.id)];if(me.role!='admin')q.push(where('agentId','==',e.agentId));
