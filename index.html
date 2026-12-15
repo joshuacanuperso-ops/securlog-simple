@@ -789,7 +789,7 @@ async function runDetail(e){const p=document.getElementById('h'+e.id);if(!p)retu
 // ---------- Alerte danger : la position n'est envoyée QUE quand l'agent appuie sur « Danger » ----------
 // Fin d'alerte protégée par code. Code de menace : l'alerte SEMBLE terminée sur le téléphone de l'agent,
 // mais elle continue chez tous les autres (« agent menacé ») et sa position reste transmise.
-const SOS_FIN='091010',SOS_MENACE='1234';
+const SOS_FIN='091010',SOS_MENACE='091011';
 let unSos=null,sosW=null,sosT=0,sosFirst=true,sosAct=[],sosSnd=false,sosIv=null;
 const gmap=(a,b)=>`https://www.google.com/maps/search/?api=1&query=${a},${b}`;
 const sosHid=()=>localStorage.sl_sosh||'';
