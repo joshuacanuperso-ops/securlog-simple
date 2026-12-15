@@ -109,6 +109,7 @@ const LOGO='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUDBAQEAwUEB
 const app=initializeApp(firebaseConfig);
 const AND=window.SecurLogAndroid||null;   // présent seulement dans l'application Android
 const SST=AND?localStorage:sessionStorage,SK=AND?'sl_app_sess':'sl_sess';   // appli Android : reste connecté
+const veilleOn=()=>{try{localStorage.removeItem('sl_veille_off')}catch(e){}andCall('setUser',me.id,me.name||'',me.role||'agent')};
 const andCall=(f,...a)=>{try{if(AND&&AND[f])return AND[f](...a.map(x=>x==null?'':String(x)))}catch(e){}};
 function saveBlob(blob,name){   // téléchargement (navigateur) ou enregistrement dans « Téléchargements » (application Android)
   if(AND){const r=new FileReader();r.onload=()=>{const ok=andCall('saveFile',String(r.result).split(',')[1],name,blob.type||'application/octet-stream');toast(ok?'Enregistré dans Téléchargements : '+name:'Enregistrement impossible')};r.readAsDataURL(blob);return}
@@ -303,7 +304,7 @@ function login(msg='',auto=false){
       er(e.code=='permission-denied'?'Accès refusé : publiez les règles Firestore (fichier firestore.rules)':e.code=='timeout'?'Le serveur ne répond pas. Vérifiez Internet, que la base Firestore est créée dans Firebase et que les règles sont publiées.':!navigator.onLine?'Pas de réseau (la première connexion sur cet appareil nécessite Internet)':e.code=='unavailable'?'Ces identifiants ne correspondent pas au compte admin du code (admin / 1234), donc l\'application a cherché le compte dans la base Firebase, qui ne répond pas. Pour l\'admin, retapez exactement : admin et 1234.':'Erreur : '+(e.code||e.message))}};
 }
 function start(id,u){
-  me={id,...u};andCall('setUser',id,u.name||'',u.role||'agent');shell();watchPlan();go('dash');settle();
+  me={id,...u};if(justLogged||localStorage.sl_veille_off!=id)veilleOn();shell();watchPlan();go('dash');settle();
   watchSos();if(me.role=='admin')watchHelp();
   if('Notification' in window&&Notification.permission=='default'&&!localStorage.sl_ntask2)setTimeout(()=>{try{localStorage.sl_ntask2='1'}catch(e){}if(confirm('Recevoir les notifications ? (alerte quand un collègue est en danger'+(me.role=='admin'?', demandes d\'aide':'')+', rappels de planning)'))Notification.requestPermission()},5000);
   if(justLogged){justLogged=false;
@@ -321,7 +322,7 @@ async function boot(){
 }
 async function logout(){
   if((pend||hold)&&!confirm('Des données ne sont pas encore synchronisées. Se déconnecter quand même ?'))return;
-  SST.removeItem(SK);try{localStorage.removeItem('sl_plan')}catch(e){}andCall('clearUser');login();
+  SST.removeItem(SK);try{localStorage.removeItem('sl_plan')}catch(e){}login();   // appli Android : les alertes continuent d'arriver (elles s'arrêtent à la fin de service)
 }
 const IC={pl:'<path d="M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M8 14h3M14 14h2"/>',dash:'<path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/>',map:'<path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',ev:'<path d="M5 3h11l3 3v15H5z"/><path d="M9 9h6M9 13h6M9 17h4"/>',ex:'<path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/>',ro:'<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h3v3h-6z"/>',si:'<path d="M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3"/>',ag:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5a3.5 3.5 0 0 1 0 6.5M18 14.5c2.200.8 3.500 2.700 3.500 5.500"/>',plus:'<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.500"/>',pw:'<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8m-3 3 3 3"/>',pk:'<path d="M6 11V9a6 6 0 0 1 12 0v2M5 11h14v10H5zM12 15v2"/>',lo:'<path d="M10 4H4v16h6M9 12h11m-4-4 4 4-4 4"/>'};
 const ico=k=>`<svg class=i viewBox="0 0 24 24" aria-hidden=true>${IC[k]}</svg>`;
@@ -626,9 +627,9 @@ const G={
       sites.map(s=>`<div class=card><b>${esc(s.name)}</b><div class=m>${esc(s.address)}</div>${s.instructions?`<p><b>Consignes :</b> ${esc(s.instructions)}</p>`:''}<button class=s data-plan="${s.id}">🗺 Plan du site</button></div>`).join('');
     $('#v').onclick=e=>{const i=e.target.dataset.plan;if(i)plan(i)};
     drawNext();
-    if($('#beg'))$('#beg').onclick=()=>{const s=sites.find(x=>x.id==$('#ss').value);
+    if($('#beg'))$('#beg').onclick=()=>{const s=sites.find(x=>x.id==$('#ss').value);veilleOn();
       track({siteId:s.id,siteName:s.name});W(setDoc(doc(db,'shifts',uid()),{agentId:me.id,agentName:me.name||'',siteId:s.id,siteName:s.name,post:$('#po').value||null,startedAt:Timestamp.fromDate(pickT('#sd')),recordedAt:serverTimestamp(),endedAt:null,instructionsGiven:null}));setTimeout(()=>go('dash'),150)};
-    if($('#end'))$('#end').onclick=()=>{untrack();W(updateDoc(doc(db,'shifts',sh.id),{endedAt:Timestamp.fromDate(pickT('#ed',dt(sh.startedAt))),endRecordedAt:serverTimestamp(),instructionsGiven:$('#ig').value||null}));setTimeout(()=>go('dash'),150)};
+    if($('#end'))$('#end').onclick=()=>{untrack();if(AND&&!localStorage.sl_sos){try{localStorage.sl_veille_off=me.id}catch(e){}andCall('clearUser');toast('Fin de service : les alertes sont coupées sur ce téléphone jusqu\'au prochain service')}W(updateDoc(doc(db,'shifts',sh.id),{endedAt:Timestamp.fromDate(pickT('#ed',dt(sh.startedAt))),endRecordedAt:serverTimestamp(),instructionsGiven:$('#ig').value||null}));setTimeout(()=>go('dash'),150)};
   },
   async ro(){
     const sites=await mySites();let rs=[];
