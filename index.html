@@ -935,7 +935,7 @@ const A={
       <label><input type=checkbox data-a=perm ${p.permissions?.viewSiteEvents?'checked':''}> Voit les événements de son site</label>
       <div>${(p.siteIds||[]).map(s=>`<span class=chip>${esc(sn[s]||'?')} <a data-a=rm data-s="${s}">✕</a></span>`).join('')||'<span class=m>Aucun site</span>'}</div>
       <select data-a=add><option value="">+ Affecter à un site</option>${ss.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select>
-      <button class=s data-a=reset>Changer le mot de passe</button>${(p.passkeys||[]).length?`<button class=s data-a=pkclr>Retirer les clés d'accès (${p.passkeys.length})</button>`:''}</div>`).join('')+'</div>';
+      <button class=s data-a=reset>Changer le mot de passe</button>${(p.passkeys||[]).length?`<button class=s data-a=pkclr>Retirer les clés d'accès (${p.passkeys.length})</button>`:''}${p.id!=me.id&&p.id!=uname(ADMIN.id)?'<button class=d data-a=del>🗑 Supprimer le compte</button>':''}</div>`).join('')+'</div>';
     $('#f').onsubmit=async e=>{e.preventDefault();const v=fd(e.target),id=uname(v.e||v.email),rl=v.role=='admin'?'admin':'agent';if(!id)return toast('Identifiant invalide');
       try{if((await getDoc(doc(db,'users',id))).exists())return toast('Identifiant déjà utilisé');
         await setDoc(doc(db,'users',id),{name:v.name,email:v.email.trim(),phone:v.phone.trim(),role:rl,active:true,siteIds:[],permissions:{viewSiteEvents:rl=='admin'},createdAt:serverTimestamp(),...await newCred(v.p)});
@@ -947,6 +947,14 @@ const A={
       if(a=='perm')upd(id,{permissions:{viewSiteEvents:t.checked}});
       if(a=='add'&&t.value)upd(id,{siteIds:arrayUnion(t.value)}).then(()=>go('ag'))};
     $('#v').onclick=async e=>{const t=e.target,c=t.closest('[data-id]');if(!c)return;
+      if(t.dataset.a=='del'){const id=c.dataset.id,u=us.find(x=>x.id==id)||{},nm=u.name||id;
+        if(id==me.id||id==uname(ADMIN.id))return;
+        if(!confirm('Supprimer définitivement le compte de « '+nm+' » (identifiant : '+id+') ?\n\n• Il ne pourra plus se connecter.\n• Son planning à venir sera supprimé.\n• Ses mains courantes, rondes et services passés sont conservés (avec son nom).\n\nCette suppression ne peut pas être annulée.'))return;
+        t.disabled=true;
+        try{const fut=(await rows(query(plCol(),where('planAgent','==',id)))).filter(p=>tm(p.end)>Date.now());
+          const b=writeBatch(db);b.delete(doc(db,'users',id));b.delete(doc(db,'positions',id));fut.forEach(p=>b.delete(doc(db,'sitePlans',p.id)));
+          await W(b.commit());toast('Compte de '+nm+' supprimé'+(fut.length?' ('+fut.length+' créneau'+(fut.length>1?'x':'')+' de planning retiré'+(fut.length>1?'s':'')+')':''));go('ag')}
+        catch(x){t.disabled=false;toast(errm(x))}return}
       if(t.dataset.a=='rm'){await upd(c.dataset.id,{siteIds:arrayRemove(t.dataset.s)});go('ag')}
       if(t.dataset.a=='pkclr'){if(confirm('Retirer toutes les clés d\'accès de '+c.dataset.id+' ?')){await upd(c.dataset.id,{passkeys:[]});go('ag')}return}
       if(t.dataset.a=='reset'){const p=prompt('Nouveau mot de passe pour '+c.dataset.id+' (6 caractères min.)');if(!p||p.length<6)return;
