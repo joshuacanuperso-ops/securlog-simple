@@ -77,6 +77,12 @@ a[data-a]{display:inline-block;padding:6px 5px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .pho{width:96px;height:96px;object-fit:cover;border-radius:12px;border:1px solid var(--l);margin:4px 6px 4px 0;cursor:zoom-in;display:inline-block}.phw{display:inline-block;position:relative}.phw button{position:absolute;top:0;right:0;min-height:0;width:32px;height:32px;padding:0;margin:0;border-radius:50%}
 .pt{display:flex;align-items:center;gap:10px;padding:6px 0}.pt span{flex:1}.pt button{margin:0}
+.rd>summary,.pt2>summary,details.card>summary{list-style:none;cursor:pointer;display:flex;gap:12px;align-items:center}.rd>summary::-webkit-details-marker,.pt2>summary::-webkit-details-marker,details.card>summary::-webkit-details-marker{display:none}
+.rd h4{margin:18px 0 6px;font-size:15px;color:var(--m)}
+.pt2{border-top:1px solid var(--l)}.pt2>summary{padding:10px 0;min-height:48px}.pt2 .pn{flex:1;min-width:0}
+.num{flex:none;width:32px;height:32px;border-radius:50%;background:#1a2e55;display:grid;place-items:center;font-weight:700}
+.acts{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 12px}.acts button{margin:0;min-height:44px}
+.tabs{display:flex;gap:6px;margin:12px 0 14px;background:var(--c);border:1px solid var(--l);border-radius:14px;padding:4px}.tabs button{flex:1;margin:0;background:none;color:var(--m)}.tabs button[aria-selected=true]{background:linear-gradient(var(--b),var(--bd));color:#fff}
 @media print{body.app{padding:0;background:#fff}body>*:not(#pr){display:none}#pr{position:static}.np{display:none}}
 </style></head><body>
 <div id="ld" style="padding:30px">Chargement de SecurLog…</div>
@@ -304,7 +310,7 @@ const inRound=()=>{try{return Object.keys(JSON.parse(localStorage.sl_runs||'{}')
 const idleReset=()=>{clearTimeout(idle);if(me)idle=setTimeout(()=>{if(!me)return;if(inRound())return idleReset();sessionStorage.removeItem('sl_sess');login('Déconnecté pour inactivité')},30*60e3)};
 ['click','keydown','touchstart'].forEach(e=>addEventListener(e,idleReset));
 function shell(){
-  const nav=me.role=='admin'?[['dash','Accueil'],['ev','Main courante'],['pl','Planning'],['map','Carte'],['ex','Export'],['ro','Rondes & QR'],['si','Sites'],['ag','Agents']]:[['dash','Accueil'],['pl','Planning'],['ev','Main courante'],['ro','Rondes']];
+  const nav=me.role=='admin'?[['dash','Accueil'],['ev','Main courante'],['pl','Planning'],['map','Carte'],['ex','Export'],['ro','Rondes'],['si','Sites'],['ag','Agents']]:[['dash','Accueil'],['pl','Planning'],['ev','Main courante'],['ro','Rondes']];
   const plus=nav.length>5;document.body.className='app';
   document.body.innerHTML=`<header><img src="${ICON}" alt=""><b>${esc(me.name||me.id)}<span class=m>${me.role=='admin'?'Administrateur':'Agent'}</span></b><span id=sb class=m></span><button class="s ib" id=pw title="Changer mon mot de passe" aria-label="Changer mon mot de passe">${ico('pw')}</button><button class="s ib" id=pk title="Clés d'accès" aria-label="Clés d'accès">${ico('pk')}</button><button class="s ib" id=lo title="Se déconnecter" aria-label="Se déconnecter">${ico('lo')}</button></header>
   <nav class="${plus?'plus':''}" aria-label="Menu">${nav.map(([v,l],i)=>`<button data-v=${v} class="${plus&&i>3?'x':''}">${ico(v)}<span>${l}</span></button>`).join('')}${plus?`<button class=more data-more=1 aria-expanded=false>${ico('plus')}<span>Plus</span></button>`:''}</nav><div id=hb></div><main id=v></main>`;
@@ -878,37 +884,59 @@ const A={
   ex:exportView,
   pl:adminPlan,
   async ro(){
-    const sites=(await rows(collection(db,'sites'))).sort((a,b)=>a.name.localeCompare(b.name));
-    if(!sites.length){$('#v').innerHTML="<p class=m>Créez d'abord un site.</p>";return}
+    const sites=(await rows(collection(db,'sites'))).sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+    if(!sites.length){$('#v').innerHTML='<h2 class=vt>Rondes</h2><div class=card><p>Créez d\'abord un site dans l\'onglet <b>Sites</b> : une ronde est toujours rattachée à un site.</p></div>';return}
     const sid=sites.find(s=>s.id==localStorage.sl_site)?.id||sites[0].id,sn=sites.find(s=>s.id==sid).name;
-    const [rs,cp,sc]=await Promise.all([rows(query(collection(db,'rounds'),where('siteId','==',sid))),rows(query(collection(db,'checkpoints'),where('siteId','==',sid))),rows(query(collection(db,'scans'),orderBy('scannedAt','desc'),limit(100)))]);
-    const cn=Object.fromEntries(cp.map(c=>[c.id,c.name])),sl=sc.filter(s=>s.siteId==sid).slice(0,30);
-    $('#v').innerHTML=`<select id=ss>${sites.map(s=>`<option value="${s.id}"${s.id==sid?' selected':''}>${esc(s.name)}</option>`).join('')}</select>
-    <div class=card><h3>Nouvelle ronde</h3><form id=f><div class=r><input name=name placeholder="Nom de la ronde" required><select name=type>${opt(RT)}</select></div>
-      <label class=m>Validation des points<select name=qr><option value=1>Avec QR code à scanner</option><option value=0>Sans QR code (l'agent valide d'un bouton)</option></select></label>
-      <div>${JRS.map((j,i)=>`<label><input type=checkbox name=d value=${i+1} checked>${j}</label>`).join('')}</div><button>Créer la ronde</button></form></div>`+
-    rs.map(r=>{const cps=cp.filter(c=>c.roundId==r.id).sort((a,b)=>a.position-b.position);return `<div class=card data-r="${r.id}"><b>${esc(r.name)}</b> <span class=m>${esc(Object.fromEntries(RT)[r.type]||r.type)} · ${(r.days||[]).map(d=>JRS[d-1]).join(' ')}</span>
-      <label class=m>Validation des points<select data-qr="${r.id}">${opt([['1','Avec QR code'],['0','Sans QR code']],r.qr===false?'0':'1')}</select></label>
-      ${cps.map(c=>`<div data-c="${c.id}">${c.position}. ${c.active?'':'<s>'}<b>${esc(c.name)}</b>${c.active?'':'</s>'} <span class=m>${esc(c.locationDesc||'')}</span>
-        <a data-a=up>↑</a> <a data-a=dn>↓</a> ${c.lat!=null?'📍':''}<a data-a=gps>[📍 Ici]</a> ${r.qr===false?'':'<a data-a=qr>[QR]</a>'} <a data-a=del style="color:var(--r)">[Supprimer]</a> <a data-a=tog data-on="${c.active}">[${c.active?'Désactiver':'Activer'}]</a></div>`).join('')}
-      <form class=r data-a=addcp><input name=name placeholder="Nouveau point de contrôle" required><input name=loc placeholder="Emplacement"><button style="flex:0">+</button></form>
-      ${r.qr===false?'':'<button class=s data-a=sheet>🖨 Planche QR de la ronde (PDF / impression)</button>'}</div>`}).join('')+
-    `<div class=card><h3>Derniers scans</h3>${sl.map(s=>{const ok=tm(s.receivedAt)-tm(s.scannedAt)<120000;return `<div>${fmt(s.scannedAt)} · ${esc(cn[s.checkpointId]||'(point supprimé)')} · ${esc(s.agentName)} ${ok?'<span class=ok>vérifié</span>':'<span class=w>hors ligne / différé</span>'} ${s.manual?'<span class=m>sans QR</span>':''} ${s.anomaly?'<span class=ko>anomalie</span>':''} <span class=m>${esc(s.note||'')}</span></div>`}).join('')||'<p class=m>Aucun scan.</p>'}</div>`;
-    $('#v').onchange=async e=>{const id=e.target.dataset.qr;if(!id)return;const q=e.target.value=='1';try{await W(updateDoc(doc(db,'rounds',id),{qr:q}));toast(q?'Ronde avec QR code':'Ronde sans QR code')}catch(x){}go('ro')};
+    const [rs,cp,rr]=await Promise.all([rows(query(collection(db,'rounds'),where('siteId','==',sid))),rows(query(collection(db,'checkpoints'),where('siteId','==',sid))),rows(query(collection(db,'runs'),where('siteId','==',sid),limit(200)))]);
+    rs.sort((a,b)=>(b.active!==false)-(a.active!==false)||(a.name||'').localeCompare(b.name||''));
+    const rn=Object.fromEntries(rs.map(r=>[r.id,r.name])),RTL=Object.fromEntries(RT);
+    const faites=rr.filter(rT1).sort((a,b)=>tm(rT1(b))-tm(rT1(a))),der=id=>faites.find(x=>x.roundId==id);
+    const jours=d=>!d?.length||d.length==7?'Tous les jours':d.map(x=>JRS[x-1]).join(' ');
+    const badge=(t,c,fg='#fff')=>`<span class=bd style="background:${c};color:${fg}">${t}</span>`;
+    const ptRow=(c,r,i,n)=>`<details class=pt2 data-c="${c.id}"><summary><span class=num>${c.position}</span><span class=pn><b>${c.active?'':'<s>'}${esc(c.name)}${c.active?'':'</s>'}</b>${c.locationDesc?` <span class=m>· ${esc(c.locationDesc)}</span>`:''}<br><span class=m>${c.active?'':'Désactivé · '}${c.lat!=null?'📍 position GPS enregistrée':'Pas de position GPS'}</span></span><span class=m>Modifier ▾</span></summary>
+      <div class=acts><button class=s data-a=up ${i?'':'disabled'}>↑ Monter</button><button class=s data-a=dn ${i<n-1?'':'disabled'}>↓ Descendre</button><button class=s data-a=gps>📍 Position = ici</button>${r.qr===false?'':'<button class=s data-a=qr>Imprimer son QR</button>'}<button class=s data-a=tog data-on="${c.active}">${c.active?'Désactiver':'Réactiver'}</button><button class=d data-a=del>Supprimer</button></div></details>`;
+    const carte=r=>{const cps=cp.filter(c=>c.roundId==r.id).sort((a,b)=>a.position-b.position),act=cps.filter(c=>c.active),on=r.active!==false,d=der(r.id);
+      return `<details class="card rd" data-r="${r.id}" ${rs.length<=3&&on?'open':''}><summary><div style="flex:1"><h3 style="margin:0 0 6px">${esc(r.name)}</h3>
+        ${on?'':badge('Désactivée','#5b6b8f')}${badge(r.qr===false?'Sans QR code':'Avec QR code',r.qr===false?'#8a5cf6':'#1470d6')}${badge(act.length+' point'+(act.length>1?'s':''),'#1a2e55')}${badge(esc(RTL[r.type]||r.type||'Ronde'),'#1a2e55')}${badge(jours(r.days),'#1a2e55')}
+        <div class=m style="margin-top:6px">${d?`Dernière : ${esc(d.agentName||d.agentId)} · ${fmt(rT1(d))} · ${esc(RST[d.status]||d.status)}${d.pointsTotal!=null?` (${d.pointsDone}/${d.pointsTotal})`:''}`:'Jamais effectuée'}</div></div><span class=m>▾</span></summary>
+        <h4>Parcours <span class=m>(dans l'ordre de passage)</span></h4>
+        ${cps.length?cps.map((c,i)=>ptRow(c,r,i,cps.length)).join(''):'<p class=w>Aucun point : ajoutez le premier ci-dessous, sinon les agents n\'auront rien à valider.</p>'}
+        <form class=r data-a=addcp style="margin-top:10px"><input name=name placeholder="Nom du point (ex. Portail nord)" aria-label="Nom du nouveau point" required><input name=loc placeholder="Précision (facultatif)" aria-label="Précision sur l'emplacement"><button>＋ Ajouter le point</button></form>
+        <h4>Réglages</h4>
+        <label class=m>Comment l'agent valide chaque point<select data-qr="${r.id}">${opt([['1','En scannant le QR code collé sur place'],['0','Avec un bouton « Valider », sans QR code']],r.qr===false?'0':'1')}</select></label>
+        <div class=acts>${r.qr===false||!act.length?'':'<button data-a=sheet>🖨 Imprimer tous les QR codes</button>'}<button class=s data-a=ract data-on="${on}">${on?'Désactiver la ronde':'Réactiver la ronde'}</button></div>
+        ${r.qr===false?'':'<p class=m>Imprimez les QR codes et collez chacun à l\'endroit de son point. Un QR réimprimé reste valable ; un point supprimé rend son QR inutilisable.</p>'}</details>`};
+    $('#v').innerHTML=`<h2 class=vt>Rondes</h2>
+    <details class=card><summary><b>Comment ça marche ?</b></summary><ol class=m style="margin:10px 0 0;padding-left:20px"><li>Choisissez le <b>site</b>.</li><li>Créez une <b>ronde</b> et choisissez si les points se valident <b>avec ou sans QR code</b>.</li><li>Ajoutez les <b>points</b> dans l'ordre du parcours.</li><li>Avec QR code : imprimez les QR et collez-les sur place.</li><li>Les agents affectés au site la trouvent dans leur onglet <b>Rondes</b>. Elle n'a pas d'horaire : ils la lancent quand ils veulent.</li></ol></details>
+    <label class=m>Site<select id=ss>${sites.map(s=>`<option value="${s.id}"${s.id==sid?' selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
+    <div class=tabs role=tablist><button role=tab data-t=p aria-selected=true>Rondes du site (${rs.length})</button><button role=tab data-t=h aria-selected=false>Rondes effectuées (${faites.length})</button></div>
+    <div id=tp><details class=card ${rs.length?'':'open'}><summary><b>＋ Créer une ronde</b></summary><form id=f style="margin-top:10px">
+      <label class=m>Nom de la ronde<input name=name placeholder="ex. Ronde de fermeture" required></label>
+      <label class=m>Type<select name=type>${opt(RT)}</select></label>
+      <label class=m>Validation des points<select name=qr><option value=1>Avec QR code à scanner (preuve de passage)</option><option value=0>Sans QR code : l'agent appuie sur « Valider »</option></select></label>
+      <p class=m style="margin-bottom:0">Jours où elle est prévue</p><div>${JRS.map((j,i)=>`<label><input type=checkbox name=d value=${i+1} checked>${j}</label>`).join('')}</div><button>Créer la ronde</button></form></details>
+      ${rs.map(carte).join('')||'<p class=m>Aucune ronde sur ce site pour l\'instant.</p>'}</div>
+    <div id=th hidden>${faites.slice(0,40).map((r,i,l)=>{const j=new Date(tm(rT1(r))).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}),p=i?new Date(tm(rT1(l[i-1]))).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}):'';return (j!=p?`<h4 style="margin:14px 0 6px">${j[0].toUpperCase()+j.slice(1)}</h4>`:'')+runCard(runEntry(r,rn,{[sid]:sn}))}).join('')||'<div class=card><p class=m>Aucune ronde effectuée sur ce site.</p></div>'}${faites.length>40?'<p class=m>Les 40 plus récentes sont affichées. Toutes figurent dans l\'export Word.</p>':''}</div>`;
+    const tab=t=>{$('#tp').hidden=t!='p';$('#th').hidden=t!='h';document.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t==t));try{sessionStorage.sl_rt=t}catch(e){}};
+    if(sessionStorage.sl_rt=='h')tab('h');
+    $('#v').onchange=async e=>{const id=e.target.dataset.qr;if(!id)return;const q=e.target.value=='1';try{await W(updateDoc(doc(db,'rounds',id),{qr:q}));toast(q?'Les agents scanneront les QR codes':'Les agents valideront avec un bouton')}catch(x){}go('ro')};
     $('#ss').onchange=e=>{localStorage.sl_site=e.target.value;go('ro')};
     $('#f').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),v=Object.fromEntries(f);
-      await W(addDoc(collection(db,'rounds'),{siteId:sid,name:v.name,type:v.type,qr:v.qr!='0',days:f.getAll('d').map(Number),active:true,createdAt:serverTimestamp()}));go('ro')};
+      await W(addDoc(collection(db,'rounds'),{siteId:sid,name:v.name.trim(),type:v.type,qr:v.qr!='0',days:f.getAll('d').map(Number),active:true,createdAt:serverTimestamp()}));toast('Ronde créée : ajoutez maintenant ses points');go('ro')};
     $('#v').onsubmit=async e=>{const f=e.target;if(f.dataset.a!='addcp')return;e.preventDefault();f.querySelector('button').disabled=true;   // une seule écoute (affectation) + bouton bloqué : un seul point créé
       const rid=f.closest('[data-r]').dataset.r,v=fd(f),mx=Math.max(0,...cp.filter(c=>c.roundId==rid).map(c=>c.position)),cid=uid(),b=writeBatch(db);
-      b.set(doc(db,'checkpoints',cid),{roundId:rid,siteId:sid,name:v.name,locationDesc:v.loc||null,lat:null,lng:null,position:mx+1,active:true,createdAt:serverTimestamp()});
-      b.set(doc(db,'qrSecrets',cid),{token:token(),createdAt:serverTimestamp()});   // jeton secret 192 bits, lisible par les admins uniquement
-      await W(b.commit());go('ro')};
-    $('#v').onclick=async e=>{const t=e.target,a=t.dataset.a;if(!a||a=='addcp')return;
+      b.set(doc(db,'checkpoints',cid),{roundId:rid,siteId:sid,name:v.name.trim(),locationDesc:v.loc||null,lat:null,lng:null,position:mx+1,active:true,createdAt:serverTimestamp()});
+      b.set(doc(db,'qrSecrets',cid),{token:token(),createdAt:serverTimestamp()});   // jeton secret 192 bits
+      await W(b.commit());toast('Point ajouté');go('ro')};
+    $('#v').onclick=async e=>{const tb=e.target.closest('[data-t]');if(tb)return tab(tb.dataset.t);
+      const rb=e.target.closest('[data-rn]');if(rb){const x=faites.find(y=>y.id==rb.dataset.rn);if(x)runDetail(runEntry(x,rn,{[sid]:sn}));return}
+      const t=e.target.closest('[data-a]'),a=t?.dataset.a;if(!a||a=='addcp')return;
       const rid=t.closest('[data-r]')?.dataset.r,r=rs.find(x=>x.id==rid),cid=t.closest('[data-c]')?.dataset.c,cps=cp.filter(c=>c.roundId==rid).sort((x,y)=>x.position-y.position);
+      if(a=='ract'){const on=t.dataset.on=='true';if(on&&!confirm('Désactiver la ronde « '+r.name+' » ? Les agents ne la verront plus. L\'historique est conservé.'))return;await W(updateDoc(doc(db,'rounds',rid),{active:!on}));toast(on?'Ronde désactivée':'Ronde réactivée');return go('ro')}
       if(a=='gps'){const p=await fresh();if(!p)return toast('Position GPS indisponible');await W(updateDoc(doc(db,'checkpoints',cid),{lat:p.latitude,lng:p.longitude,gpsAccuracy:p.accuracy}));toast('Position enregistrée (±'+Math.round(p.accuracy)+' m)');return go('ro')}
       if(a=='sheet')return sheet(cps.filter(c=>c.active),sn+' – '+r.name);
       if(a=='qr')return sheet([cps.find(c=>c.id==cid)],sn+' – '+r.name);
-      if(a=='del'){const c=cps.find(x=>x.id==cid);if(!c||!confirm('Supprimer le point « '+c.name+' » ?\nSon QR code ne fonctionnera plus. Les scans déjà enregistrés sont conservés.'))return;
+      if(a=='del'){const c=cps.find(x=>x.id==cid);if(!c||!confirm('Supprimer le point « '+c.name+' » ?\nSon QR code ne fonctionnera plus. Les passages déjà enregistrés sont conservés.'))return;
         const b=writeBatch(db);b.delete(doc(db,'checkpoints',cid));b.delete(doc(db,'qrSecrets',cid));
         cps.filter(x=>x.id!=cid).forEach((x,i)=>{if(x.position!=i+1)b.update(doc(db,'checkpoints',x.id),{position:i+1})});   // renumérote les points restants
         await W(b.commit());toast('Point supprimé');return go('ro')}
