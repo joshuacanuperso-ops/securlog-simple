@@ -83,6 +83,11 @@ a[data-a]{display:inline-block;padding:6px 5px}
 .num{flex:none;width:32px;height:32px;border-radius:50%;background:#1a2e55;display:grid;place-items:center;font-weight:700}
 .acts{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 12px}.acts button{margin:0;min-height:44px}
 .tabs{display:flex;gap:6px;margin:12px 0 14px;background:var(--c);border:1px solid var(--l);border-radius:14px;padding:4px}.tabs button{flex:1;margin:0;background:none;color:var(--m)}.tabs button[aria-selected=true]{background:linear-gradient(var(--b),var(--bd));color:#fff}
+#sosbtn{position:fixed;right:14px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:30;width:auto;margin:0;padding:14px 20px;border-radius:999px;background:#d92d33;color:#fff;font-weight:800;font-size:16px;box-shadow:0 6px 20px #000a,0 0 0 3px #ff6b6b55}
+#sosb{position:sticky;top:0;z-index:20}.sosc{border:2px solid var(--r)!important;background:#3a0d14!important;margin:8px 14px!important}
+.sosc a.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;background:var(--b);color:#fff;font-weight:700;text-decoration:none}
+.sosov{position:fixed;inset:0;z-index:100;background:#000c;display:grid;place-items:center;padding:16px}.sosov .card{max-width:440px;width:100%;text-align:center}
+@media(min-width:900px){#sosbtn{bottom:24px;right:24px}}
 @media print{body.app{padding:0;background:#fff}body>*:not(#pr){display:none}#pr{position:static}.np{display:none}}
 </style></head><body>
 <div id="ld" style="padding:30px">Chargement de SecurLog…</div>
@@ -261,7 +266,7 @@ async function check(id,pw){
   return{u};
 }
 function login(msg='',auto=false){
-  me=null;stopPlan();document.body.className='';if(unHelp){unHelp();unHelp=null}if(wid!=null){navigator.geolocation.clearWatch(wid);wid=null}document.body.innerHTML=`<div class=lg><img src="${LOGO}" alt=SecurLog><form id=f class=card><h3>Connexion</h3><p class=w id=er>${esc(msg)}</p>
+  me=null;stopPlan();document.body.className='';if(unHelp){unHelp();unHelp=null}if(unSos){unSos();unSos=null}if(wid!=null){navigator.geolocation.clearWatch(wid);wid=null}document.body.innerHTML=`<div class=lg><img src="${LOGO}" alt=SecurLog><form id=f class=card><h3>Connexion</h3><p class=w id=er>${esc(msg)}</p>
   <input name=e placeholder="Identifiant" autocomplete=username autocapitalize=none required>
   <div class=pw><input name=p id=p type=password placeholder="Mot de passe" autocomplete=current-password required><a id=sh>👁</a></div>
   <button class=big id=go>Se connecter</button>${PK_OK?'<button type=button class="s big" id=pkb style="margin-top:8px">🔐 Se connecter avec une clé d\'accès</button>':'<p class=m style="margin-top:8px">🔐 Clé d\'accès : disponible seulement depuis l\'adresse https du site (pas depuis un fichier de l\'ordinateur).</p>'}<p class=m id=hl style="margin-top:12px"><a id=help style="color:var(--b);cursor:pointer;text-decoration:underline">🆘 Besoin d\'aide ? Prévenir un administrateur</a></p></form></div>`;
@@ -286,7 +291,8 @@ function login(msg='',auto=false){
 }
 function start(id,u){
   me={id,...u};shell();watchPlan();go('dash');settle();
-  if(me.role=='admin'){watchHelp();if('Notification' in window&&Notification.permission=='default'&&!localStorage.sl_ntask)setTimeout(()=>{try{localStorage.sl_ntask='1'}catch(e){}if(confirm('Recevoir une notification quand un agent demande de l\'aide ?'))Notification.requestPermission()},5000)}
+  watchSos();if(me.role=='admin')watchHelp();
+  if('Notification' in window&&Notification.permission=='default'&&!localStorage.sl_ntask2)setTimeout(()=>{try{localStorage.sl_ntask2='1'}catch(e){}if(confirm('Recevoir les notifications ? (alerte quand un collègue est en danger'+(me.role=='admin'?', demandes d\'aide':'')+', rappels de planning)'))Notification.requestPermission()},5000);
   if(justLogged){justLogged=false;
     if(PK_OK&&!localStorage.sl_pk&&!localStorage.sl_pkask)setTimeout(async()=>{try{localStorage.sl_pkask='1'}catch(e){}
       if(confirm('Se connecter la prochaine fois avec votre empreinte ou le code de l\'appareil (clé d\'accès) ?'))try{await pkCreate();toast('Clé d\'accès créée : elle sera proposée à la prochaine connexion')}catch(e){toast(e.name=='NotAllowedError'?'Création annulée (bouton 🔐 pour réessayer)':e.message||'Échec')}},1500);
@@ -313,7 +319,7 @@ function shell(){
   const nav=me.role=='admin'?[['dash','Accueil'],['ev','Main courante'],['pl','Planning'],['map','Carte'],['ex','Export'],['ro','Rondes'],['si','Sites'],['ag','Agents']]:[['dash','Accueil'],['pl','Planning'],['ev','Main courante'],['ro','Rondes']];
   const plus=nav.length>5;document.body.className='app';
   document.body.innerHTML=`<header><img src="${ICON}" alt=""><b>${esc(me.name||me.id)}<span class=m>${me.role=='admin'?'Administrateur':'Agent'}</span></b><span id=sb class=m></span><button class="s ib" id=pw title="Changer mon mot de passe" aria-label="Changer mon mot de passe">${ico('pw')}</button><button class="s ib" id=pk title="Clés d'accès" aria-label="Clés d'accès">${ico('pk')}</button><button class="s ib" id=lo title="Se déconnecter" aria-label="Se déconnecter">${ico('lo')}</button></header>
-  <nav class="${plus?'plus':''}" aria-label="Menu">${nav.map(([v,l],i)=>`<button data-v=${v} class="${plus&&i>3?'x':''}">${ico(v)}<span>${l}</span></button>`).join('')}${plus?`<button class=more data-more=1 aria-expanded=false>${ico('plus')}<span>Plus</span></button>`:''}</nav><div id=hb></div><main id=v></main>`;
+  <nav class="${plus?'plus':''}" aria-label="Menu">${nav.map(([v,l],i)=>`<button data-v=${v} class="${plus&&i>3?'x':''}">${ico(v)}<span>${l}</span></button>`).join('')}${plus?`<button class=more data-more=1 aria-expanded=false>${ico('plus')}<span>Plus</span></button>`:''}</nav><div id=hb></div><div id=sosb></div><main id=v></main><button id=sosbtn aria-label="Alerte danger : envoyer ma position à tous">🆘 Danger</button>`;$('#sosbtn').onclick=sosDlg;drawSos();
   const n=document.querySelector('nav');
   n.onclick=e=>{const b=e.target.closest('button');if(!b)return;
     if(b.dataset.more){b.setAttribute('aria-expanded',n.classList.toggle('open'));return}
@@ -545,8 +551,8 @@ async function exportView(){
 // ---------- Localisation des agents, plans de sites, radar des balises ----------
 const fresh=()=>new Promise(r=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>r(p.coords),()=>r(null),{timeout:15000,maximumAge:0,enableHighAccuracy:true}):r(null));
 let wid=null,lastW=0;
-function track(sh){   // position partagée uniquement pendant le service, application ouverte
-  if(wid!=null||!navigator.geolocation)return;
+function track(sh){   // désactivé : les agents ne sont plus localisés en continu (seulement lors d'une alerte danger)
+  return;
   wid=navigator.geolocation.watchPosition(p=>{const c=p.coords,t=Date.now();if(t-lastW<45000||!navigator.onLine)return;lastW=t;
     setDoc(doc(db,'positions',me.id),{agentId:me.id,agentName:me.name||'',siteId:sh.siteId,siteName:sh.siteName,onDuty:true,lat:c.latitude,lng:c.longitude,accuracy:c.accuracy,at:serverTimestamp()}).catch(()=>{})},()=>{},{enableHighAccuracy:true,maximumAge:10000});
 }
@@ -601,9 +607,9 @@ const G={
   async dash(){
     const sites=await mySites();
     const sh=(await rows(query(collection(db,'shifts'),where('agentId','==',me.id),where('endedAt','==',null))))[0];if(sh)track(sh);
-    $('#v').innerHTML=`<div id=nx></div><div class=card><h3>Bonjour ${esc(me.name)}</h3>`+(sh?`<p class=ok>En service sur <b>${esc(sh.siteName)}</b> depuis ${fmt(sh.startedAt)}</p><p class=m>📍 Votre position est partagée avec les administrateurs pendant le service (application ouverte).</p>
+    $('#v').innerHTML=`<div id=nx></div><div class=card><h3>Bonjour ${esc(me.name)}</h3>`+(sh?`<p class=ok>En service sur <b>${esc(sh.siteName)}</b> depuis ${fmt(sh.startedAt)}</p><p class=m>Votre position n'est pas suivie. En cas de danger, appuyez sur <b>🆘 Danger</b> : elle sera envoyée à tous les agents et administrateurs.</p>
       <textarea id=ig placeholder="Consignes transmises / remarques de fin de service" rows=3></textarea><label class=m>Heure de fin de service</label><input type=datetime-local id=ed value="${lci(new Date())}" max="${lci(new Date())}" min="${lci(new Date(Date.now()-864e5))}"><button class=d id=end>Fin de service</button>`:
-      sites.length?`<p class=m>Vous n'êtes pas en service. En commençant le service, votre position est partagée avec les administrateurs jusqu'à la fin du service.</p><select id=ss>${sites.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select><input id=po placeholder="Poste occupé"><label class=m>Heure de prise de service</label><input type=datetime-local id=sd value="${lci(new Date())}" max="${lci(new Date())}" min="${lci(new Date(Date.now()-864e5))}"><button id=beg>Début de service</button>`:'<p class=w>Aucun site ne vous est affecté. Contactez un administrateur.</p>')+`</div>`+
+      sites.length?`<p class=m>Vous n'êtes pas en service.</p><select id=ss>${sites.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select><input id=po placeholder="Poste occupé"><label class=m>Heure de prise de service</label><input type=datetime-local id=sd value="${lci(new Date())}" max="${lci(new Date())}" min="${lci(new Date(Date.now()-864e5))}"><button id=beg>Début de service</button>`:'<p class=w>Aucun site ne vous est affecté. Contactez un administrateur.</p>')+`</div>`+
       sites.map(s=>`<div class=card><b>${esc(s.name)}</b><div class=m>${esc(s.address)}</div>${s.instructions?`<p><b>Consignes :</b> ${esc(s.instructions)}</p>`:''}<button class=s data-plan="${s.id}">🗺 Plan du site</button></div>`).join('');
     $('#v').onclick=e=>{const i=e.target.dataset.plan;if(i)plan(i)};
     drawNext();
@@ -775,6 +781,70 @@ async function runDetail(e){const p=document.getElementById('h'+e.id);if(!p)retu
     p.innerHTML='<div class=tl>'+(sc.sort((a,b)=>tm(a.scannedAt)-tm(b.scannedAt)).map(s=>`<div class="${s.anomaly?'ko':''}">${esc(scanTxt(s,cn))}</div>`).join('')||'<div class=m>Aucun point validé.</div>')+'</div>'}
   catch(x){p.innerHTML='<p class=w>'+esc(errm(x))+'</p>'}}
 
+// ---------- Alerte danger : la position n'est envoyée QUE quand l'agent appuie sur « Danger » ----------
+let unSos=null,sosW=null,sosT=0,sosFirst=true,sosAct=[],sosSnd=false,sosIv=null;
+const gmap=(a,b)=>`https://www.google.com/maps/search/?api=1&query=${a},${b}`;
+function siren(){if(sosSnd)return;sosSnd=true;
+  try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.type='square';g.gain.value=.2;o.connect(g);g.connect(a.destination);o.start();let k=0;
+    const iv=setInterval(()=>{o.frequency.value=k++%2?650:1000;if(k>20){clearInterval(iv);o.stop();a.close();sosSnd=false}},250)}catch(e){sosSnd=false}}
+function sosDlg(){
+  if(localStorage.sl_sos)return toast('Votre alerte est déjà en cours');
+  const ov=document.createElement('div');ov.className='sosov';let n=5;
+  ov.innerHTML=`<div class=card role=alertdialog aria-labelledby=sost><h2 id=sost style="color:var(--r);margin-top:0">🆘 Alerte danger</h2><p>Votre position va être envoyée à <b>tous les agents et tous les administrateurs</b>.</p><p style="font-size:20px">Envoi automatique dans <b id=sosn>5</b> s</p><button class="d big" id=sosgo>Envoyer l'alerte maintenant</button><button class="s big" id=sosno style="margin-top:10px">Annuler</button></div>`;
+  document.body.append(ov);
+  const close=()=>{clearInterval(t);ov.remove()},send=()=>{close();sosSend()};
+  const t=setInterval(()=>{n--;const e=ov.querySelector('#sosn');if(e)e.textContent=n;if(n<=0)send()},1000);
+  ov.querySelector('#sosgo').onclick=send;ov.querySelector('#sosno').onclick=close;
+}
+function sosSend(){
+  const id=uid();localStorage.sl_sos=id;
+  W(setDoc(doc(db,'helpRequests',id),{kind:'sos',status:'sos',login:me.id,agentId:me.id,name:me.name||me.id,role:me.role||'agent',siteName:null,lat:null,lng:null,accuracy:null,posAt:null,at:serverTimestamp(),atClient:Timestamp.now(),device:navigator.userAgent.slice(0,120)}));
+  toast('🆘 Alerte envoyée à tous les agents et administrateurs');sosTrack(id);
+  rows(query(collection(db,'shifts'),where('agentId','==',me.id),where('endedAt','==',null))).then(s=>{if(s[0])updateDoc(doc(db,'helpRequests',id),{siteName:s[0].siteName||null}).catch(()=>{})}).catch(()=>{});
+  drawSos();
+}
+function sosTrack(id){   // position transmise pendant l'alerte uniquement (toutes les 15 s, application ouverte)
+  if(sosW!=null||!navigator.geolocation)return;let first=true;
+  sosW=navigator.geolocation.watchPosition(p=>{if(!first&&Date.now()-sosT<15000)return;first=false;sosT=Date.now();const c=p.coords;
+      updateDoc(doc(db,'helpRequests',id),{lat:c.latitude,lng:c.longitude,accuracy:Math.round(c.accuracy),posAt:Timestamp.now()}).catch(()=>{})},
+    e=>{if(e.code==1)toast('Localisation refusée : l\'alerte est partie SANS position. Autorisez la localisation pour SecurLog.')},{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+}
+function sosStop(){localStorage.removeItem('sl_sos');if(sosW!=null){navigator.geolocation.clearWatch(sosW);sosW=null}}
+function sosEnd(id,mine){
+  if(!confirm(mine?'Mettre fin à votre alerte ? (vous êtes en sécurité)':'Clôturer cette alerte ?'))return;
+  W(updateDoc(doc(db,'helpRequests',id),{status:'sos_fin',endedAt:serverTimestamp(),endedBy:me.name||me.id}));if(mine)sosStop();toast('Alerte terminée');
+}
+async function alertSos(r){
+  siren();try{navigator.vibrate?.([800,200,800,200,800])}catch(e){}
+  const t='🆘 '+(r.name||'Un agent')+' est en danger',b=(r.siteName?r.siteName+' · ':'')+'Ouvrez SecurLog pour voir sa position';toast(t);window.scrollTo({top:0,behavior:'smooth'});
+  if('Notification' in window&&Notification.permission=='granted'){const o={body:b,icon:'icon-192.png',badge:'icon-192.png',tag:'sos-'+r.id,requireInteraction:true,renotify:true,vibrate:[800,200,800,200,800]};
+    try{const w=await Promise.race([navigator.serviceWorker.ready,new Promise((_,j)=>setTimeout(j,2000))]);await w.showNotification(t,o)}catch(e){try{new Notification(t,o)}catch(x){}}}
+}
+function drawSos(){
+  const b=document.getElementById('sosb');if(!b||!me)return;const own=localStorage.sl_sos;
+  b.innerHTML=sosAct.map(r=>{const m=r.agentId==me.id,p=r.lat!=null&&r.lng!=null,ag=r.posAt?Math.round((Date.now()-tm(r.posAt))/60000):null;
+    return `<div class="card sosc" role=alert><b>🆘 ${m?'Votre alerte est en cours : votre position est transmise':esc(r.name||'Un agent')+' est en danger'}</b><div>${r.siteName?esc(r.siteName)+' · ':''}depuis ${hm(r.atClient||r.at)}</div>
+      <div class=m>${p?`Position ${ag?'reçue il y a '+ag+' min':'reçue à l\'instant'}${r.accuracy?' (±'+r.accuracy+' m)':''}`:'Position en attente…'}</div>
+      <div class=acts>${p?`<a class=btn href="${gmap(r.lat,r.lng)}" target=_blank rel=noopener>📍 Voir ${m?'ma':'sa'} position</a>`:''}${m||me.role=='admin'?`<button class="${m?'':'s'}" data-sosend="${esc(r.id)}" data-mine="${m?1:''}">${m?'✔ Je suis en sécurité':'Clôturer l\'alerte'}</button>`:''}</div></div>`}).join('');
+  b.onclick=e=>{const x=e.target.closest('[data-sosend]');if(x)sosEnd(x.dataset.sosend,!!x.dataset.mine)};
+  const f=document.getElementById('sosbtn');if(f)f.hidden=!!own;
+}
+function watchSos(){
+  if(unSos)unSos();sosFirst=true;
+  setDoc(doc(db,'positions',me.id),{onDuty:false,lat:null,lng:null,accuracy:null,at:serverTimestamp()},{merge:true}).catch(()=>{});   // plus de suivi continu : ancienne position effacée
+  if(localStorage.sl_sos)sosTrack(localStorage.sl_sos);
+  unSos=onSnapshot(query(collection(db,'helpRequests'),where('status','==','sos')),s=>{
+    sosAct=list(s).sort((a,b)=>tm(b.atClient)-tm(a.atClient));
+    const vu=LS('sl_sosvu')||{},n=Date.now();
+    sosAct.forEach(r=>{if(r.agentId!=me.id&&!vu[r.id]){vu[r.id]=n;alertSos(r)}});
+    for(const k in vu)if(n-vu[k]>7*864e5)delete vu[k];LS('sl_sosvu',vu);
+    if(!sosFirst)s.docChanges().forEach(c=>{if(c.type=='removed'){const r=c.doc.data();if(r.agentId!=me.id)toast('✔ Fin d\'alerte pour '+(r.name||'un agent'))}});
+    const own=localStorage.sl_sos;if(own&&s.metadata&&!s.metadata.fromCache&&!sosAct.some(r=>r.id==own)){sosStop();toast('Votre alerte a été clôturée')}
+    sosFirst=false;drawSos();
+  },()=>{});
+  if(!sosIv)sosIv=setInterval(drawSos,30000);
+}
+
 // ---------- Interface administrateur ----------
 const A={
   async dash(){
@@ -838,16 +908,16 @@ const A={
       navigator.geolocation.getCurrentPosition(p=>{const c=[p.coords.latitude,p.coords.longitude];if(mine)mine.remove();mine=L.circleMarker(c,{radius:8,color:'#fff',weight:3,fillColor:'#2ecc71',fillOpacity:1}).bindTooltip('Vous').addTo(mp);mp.setView(c,16)},()=>toast('Position refusée ou indisponible'),{enableHighAccuracy:true,timeout:15000})};
     const draw=async()=>{
       if(cur!='map'||!document.getElementById('mp'))return clearInterval(iv);
-      const [ps,ss,cs]=await Promise.all([rows(query(collection(db,'positions'),where('onDuty','==',true))),rows(collection(db,'sites')),rows(query(collection(db,'checkpoints'),where('active','==',true)))]);
+      const [ps,ss,cs]=await Promise.all([rows(query(collection(db,'helpRequests'),where('status','==','sos'))).then(a=>a.map(r=>({id:r.id,agentName:r.name,siteName:r.siteName,lat:r.lat,lng:r.lng,accuracy:r.accuracy,at:r.posAt||r.atClient}))),rows(collection(db,'sites')),rows(query(collection(db,'checkpoints'),where('active','==',true)))]);
       lg.clearLayers();pts=[];agents=[];
       ss.forEach(s=>{const c=ll(s);if(c){L.marker(c,{icon:ic('🏢','#8a9bc4')}).bindPopup(`<b>${esc(s.name||'')}</b><br>${esc(s.address||'')}<br><button data-pl="${s.id}" style="margin-top:6px">🗺 Voir le plan</button>`).addTo(lg);pts.push(c)}});
       cs.forEach(x=>{const c=ll(x);if(c){L.marker(c,{icon:ic(x.position,'#f5a623')}).bindTooltip(x.name||'').addTo(lg);pts.push(c)}});
       ps.forEach(p=>{const c=ll(p);if(!c)return;const mn=Math.round((Date.now()-tm(p.at))/60000),old=mn>10;agents.push({p,c,mn});
-        if(p.accuracy&&p.accuracy<500)L.circle(c,{radius:p.accuracy,color:old?'#8a9bc4':'#1e90ff',weight:1,fillOpacity:.12}).addTo(lg);
-        L.marker(c,{icon:aic(p.agentName,old),zIndexOffset:1000}).bindPopup(`<b>${esc(p.agentName||'Agent')}</b><br>${esc(p.siteName||'')}<br>Position il y a ${mn} min${p.accuracy?' (±'+Math.round(p.accuracy)+' m)':''}`).bindTooltip(p.agentName||'',{permanent:true,direction:'top',offset:[0,-16]}).addTo(lg);pts.push(c)});
+        if(p.accuracy&&p.accuracy<500)L.circle(c,{radius:p.accuracy,color:'#e5484d',weight:1,fillOpacity:.12}).addTo(lg);
+        L.marker(c,{icon:ic('🆘','#e5484d'),zIndexOffset:1000}).bindPopup(`<b>🆘 ${esc(p.agentName||'Agent')} en danger</b><br>${esc(p.siteName||'')}<br>Position il y a ${mn} min${p.accuracy?' (±'+Math.round(p.accuracy)+' m)':''}`).bindTooltip(p.agentName||'',{permanent:true,direction:'top',offset:[0,-16]}).addTo(lg);pts.push(c)});
       if(first){first=false;fit()}
-      $('#ml').innerHTML='<h3>Agents en service</h3>'+(ps.map(p=>{const a=agents.find(x=>x.p.id==p.id),mn=p.at?Math.round((Date.now()-tm(p.at))/60000):'?';
-        return `<div style="padding:6px 0">${a?`<a data-go="${p.id}" style="cursor:pointer">📍 <b>${esc(p.agentName)}</b></a>`:`<b>${esc(p.agentName)}</b>`} · ${esc(p.siteName||'')} <span class=${mn>10?'w':'m'}>· ${a?'position il y a '+mn+' min'+(p.accuracy?' (±'+Math.round(p.accuracy)+' m)':''):'position pas encore reçue'}</span></div>`}).join('')||'<p class=m>Personne en service.</p>')+'<p class=m>🏢 site (touchez-le pour voir son plan) · orange = balises · pastille bleue = agent (grise si la position date de plus de 10 min). Touchez le nom d\'un agent pour le centrer. Mise à jour toutes les 20 s.</p>';
+      $('#ml').innerHTML='<h3>🆘 Alertes danger en cours</h3>'+(ps.map(p=>{const a=agents.find(x=>x.p.id==p.id),mn=p.at?Math.round((Date.now()-tm(p.at))/60000):'?';
+        return `<div style="padding:6px 0">${a?`<a data-go="${p.id}" style="cursor:pointer">📍 <b>${esc(p.agentName)}</b></a>`:`<b>${esc(p.agentName)}</b>`} · ${esc(p.siteName||'')} <span class=${mn>10?'w':'m'}>· ${a?'position il y a '+mn+' min'+(p.accuracy?' (±'+Math.round(p.accuracy)+' m)':''):'position pas encore reçue'}</span></div>`}).join('')||'<p class=m>Aucune alerte en cours.</p>')+'<p class=m>Les agents ne sont plus localisés en continu : un agent n\'apparaît sur la carte que s\'il appuie sur 🆘 Danger. 🏢 site (touchez-le pour voir son plan) · orange = balises. Touchez le nom d\'un agent pour le centrer. Mise à jour toutes les 20 s.</p>';
       $('#ml').querySelectorAll('[data-go]').forEach(a=>a.onclick=()=>{const x=agents.find(y=>y.p.id==a.dataset.go);if(x){mp.setView(x.c,18);window.scrollTo({top:0,behavior:'smooth'})}});
     };
     const iv=setInterval(()=>draw().catch(()=>{}),20000);
