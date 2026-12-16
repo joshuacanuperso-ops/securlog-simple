@@ -86,6 +86,7 @@ a[data-a]{display:inline-block;padding:6px 5px}
 #sosbtn{position:fixed;right:14px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:30;width:auto;margin:0;padding:14px 20px;border-radius:999px;background:#d92d33;color:#fff;font-weight:800;font-size:16px;box-shadow:0 6px 20px #000a,0 0 0 3px #ff6b6b55}
 #sosb{position:sticky;top:0;z-index:20}.sosc{border:2px solid var(--r)!important;background:#3a0d14!important;margin:8px 14px!important}
 .sosc a.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;background:var(--b);color:#fff;font-weight:700;text-decoration:none}
+.agl{border:1px solid #ffffff22;border-radius:12px;padding:8px 12px;margin:8px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 12px}.agl label{display:flex;gap:8px;align-items:center;margin:0}.agl input{width:auto;margin:0}
 .rfl{margin-top:6px;padding:6px 8px;border-radius:8px;background:#ffffff1a}.rfme{margin-top:6px;font-weight:700;color:#7dffa8}
 .sosc.menace{border-color:#ffb545!important;background:#4a1d05!important;animation:pul 1s infinite alternate}@keyframes pul{to{box-shadow:0 0 0 4px #ffb54588}}
 .sosmapov{position:fixed;inset:0;z-index:95;background:var(--bg);display:flex;flex-direction:column}#smp{flex:1;min-height:200px}
@@ -768,10 +769,24 @@ function ics(){   // agenda du téléphone : l'alarme sonne même si SecurLog es
   saveBlob(new Blob([x],{type:'text/calendar'}),'planning-securlog.ics');
 }
 const parJour=(l,f)=>{let h='',k0='';l.forEach(p=>{const k=jl(p.start);if(k!=k0){h+=`<div class=dh>${esc(k)}</div>`;k0=k}h+=f(p)});return h};
+const loadJs=u=>new Promise((ok,ko)=>{if(document.querySelector('script[src="'+u+'"]'))return ok();const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>ko(new Error('Connexion Internet nécessaire pour créer le PDF'));document.head.append(s)});
+async function planPdf(l,titre,avecAgent,fichier){   // planning téléchargé en PDF (jsPDF, libre et gratuit)
+  if(!l.length)return toast('Aucun service à mettre dans le PDF');
+  try{await loadJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');await loadJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js')}catch(e){return toast(e.message)}
+  const pdf=new jspdf.jsPDF({orientation:avecAgent?'landscape':'portrait',unit:'mm',format:'a4'}),W0=pdf.internal.pageSize.getWidth();
+  pdf.setFont('helvetica','bold');pdf.setFontSize(16);pdf.text('SecurLog · '+titre,14,16);
+  pdf.setFont('helvetica','normal');pdf.setFontSize(9);pdf.setTextColor(110);pdf.text('Édité le '+new Date().toLocaleString('fr-FR',{dateStyle:'full',timeStyle:'short'}),14,22);pdf.setTextColor(0);
+  const body=l.map(p=>{const dur=Math.round((tm(p.end)-tm(p.start))/36e5*10)/10;return [jl(p.start),creneau(p).replace(' – ',' - '),String(dur).replace('.',',')+' h',...(avecAgent?[p.agentName||'']:[]),p.siteName||'',p.note||'']});
+  pdf.autoTable({startY:27,head:[['Jour','Horaires','Durée',...(avecAgent?['Agent']:[]),'Site','Poste / consigne']],body,styles:{fontSize:9,cellPadding:2.2},headStyles:{fillColor:[11,42,91]},alternateRowStyles:{fillColor:[238,243,251]},
+    didDrawPage:()=>{pdf.setFontSize(8);pdf.setTextColor(140);pdf.text('Page '+pdf.internal.getNumberOfPages(),W0-14,pdf.internal.pageSize.getHeight()-8,{align:'right'});pdf.setTextColor(0)}});
+  const tot=l.reduce((s,p)=>s+(tm(p.end)-tm(p.start)),0)/36e5;pdf.setFontSize(10);pdf.text(l.length+' service(s) · '+String(Math.round(tot*10)/10).replace('.',',')+' heures au total',14,pdf.lastAutoTable.finalY+8);
+  saveBlob(pdf.output('blob'),fichier);if(!AND)toast('PDF téléchargé');
+}
 function agentPlan(){
   const l=myPlan.filter(p=>tm(p.end)>Date.now());
   $('#v').innerHTML=`<h2 class=vt>Mon planning</h2><div class=card>${notifHtml()}${l.length?'<button class=s data-ics=1>Ajouter à mon agenda</button><p class=m>L\'alarme de l\'agenda sonne 10 minutes avant, même si SecurLog est fermé. Ajoutez-le de nouveau si le planning change.</p>':''}</div>`+
-    (parJour(l,p=>`<div class=card><b>${esc(creneau(p))}</b><div>${esc(p.siteName)}</div>${p.note?`<div class=m>${esc(p.note)}</div>`:''}</div>`)||'<p class=m>Aucun service prévu.</p>');
+    (l.length?'<button class=big id=ppdf>📄 Télécharger mon planning en PDF</button>':'')+(parJour(l,p=>`<div class=card><b>${esc(creneau(p))}</b><div>${esc(p.siteName)}</div>${p.note?`<div class=m>${esc(p.note)}</div>`:''}</div>`)||'<p class=m>Aucun service prévu.</p>');
+  if($('#ppdf'))$('#ppdf').onclick=()=>planPdf(l,'Planning de '+(me.name||me.id),false,'planning-'+(me.name||me.id).replace(/[^\w-]+/g,'_')+'.pdf');
 }
 async function adminPlan(){
   const t0=new Date();t0.setHours(0,0,0,0);
@@ -779,30 +794,33 @@ async function adminPlan(){
   const ag=us.filter(u=>u.active).sort((a,b)=>(a.name||a.id).localeCompare(b.name||b.id)),si=ss.filter(s=>s.active!==false).sort((a,b)=>(a.name||'').localeCompare(b.name||''));
   const L=al.filter(p=>tm(p.end)>Date.now()).sort((a,b)=>tm(a.start)-tm(b.start));let ed=null,fa='';
   const d1=new Date(t0.getTime());d1.setDate(d1.getDate()+1);d1.setHours(8);const d2=new Date(d1);d2.setHours(16);
-  $('#v').innerHTML=`<h2 class=vt>Planning</h2><form id=f class=card><h3 id=pt>Ajouter un service</h3>${ag.length&&si.length?`<div class=r><label class=m>Agent<select name=a required><option value="" disabled selected>Agent à sélectionner</option>${opt(ag.map(u=>[u.id,u.name||u.id]))}</select></label><label class=m>Site<select name=s required>${opt(si.map(s=>[s.id,s.name]))}</select></label></div>
+  $('#v').innerHTML=`<h2 class=vt>Planning</h2><form id=f class=card><h3 id=pt>Ajouter un service</h3>${ag.length&&si.length?`<label class=m>Site<select name=s required>${opt(si.map(s=>[s.id,s.name]))}</select></label><fieldset class=agl><legend class=m>Agent(s) : cochez-en un ou plusieurs</legend>${ag.map(u=>`<label><input type=checkbox name=a value="${esc(u.id)}"> ${esc(u.name||u.id)}</label>`).join('')}</fieldset>
     <div class=r><label class=m>Début<input type=datetime-local name=d1 value="${lci(d1)}" required></label><label class=m>Fin<input type=datetime-local name=d2 value="${lci(d2)}" required></label></div>
     <input name=note maxlength=200 placeholder="Poste ou consigne (facultatif)" aria-label="Poste ou consigne">
     <div class=r id=rp><label class=m>Répéter<select name=rep><option value=0>Une seule fois</option><option value=1>Tous les jours</option><option value=7>Toutes les semaines</option></select></label><label class=m>Jusqu'au (inclus)<input type=date name=fin value="${lci(new Date(d1.getTime()+27*864e5)).slice(0,10)}"></label></div>
     <button id=ps>Ajouter au planning</button><button type=button class=s id=pc hidden>Annuler la modification</button>`:'<p class=w>Créez d\'abord un site et un agent.</p>'}</form>
-    <select id=pf aria-label="Filtrer par agent"><option value="">Tous les agents</option>${opt(ag.map(u=>[u.id,u.name||u.id]))}</select><div id=pl></div>`;
+    <button class=s id=apdf>📄 Télécharger le planning en PDF</button><select id=pf aria-label="Filtrer par agent"><option value="">Tous les agents</option>${opt(ag.map(u=>[u.id,u.name||u.id]))}</select><div id=pl></div>`;
   const draw=()=>{$('#pl').innerHTML=parJour(L.filter(p=>!fa||p.planAgent==fa),p=>`<div class=card><b>${esc(creneau(p))}</b> · ${esc(p.agentName)}<div>${esc(p.siteName)}</div>${p.note?`<div class=m>${esc(p.note)}</div>`:''}<button class=s data-pe="${p.id}">Modifier</button><button class=d data-pd="${p.id}">Retirer</button></div>`)||'<p class=m>Aucun service prévu.</p>'};draw();
   $('#pf').onchange=e=>{fa=e.target.value;draw()};
+  $('#apdf').onclick=()=>{const a=ag.find(u=>u.id==fa);planPdf(L.filter(p=>!fa||p.planAgent==fa),a?'Planning de '+(a.name||a.id):'Planning de tous les agents',!a,'planning-'+(a?(a.name||a.id).replace(/[^\w-]+/g,'_'):'tous-les-agents')+'.pdf')};
   const f=$('#f');if(!$('#ps'))return;
   $('#pc').onclick=()=>go('pl');
   $('#pl').onclick=async e=>{const d=e.target.dataset;
     if(d.pd){const p=L.find(x=>x.id==d.pd);if(!confirm('Retirer le service de '+p.agentName+' du '+jl(p.start)+' ?'))return;try{await W(deleteDoc(doc(db,'sitePlans',d.pd)));toast('Service retiré');go('pl')}catch(x){}}
-    if(d.pe){ed=L.find(x=>x.id==d.pe);f.a.value=ed.planAgent;f.s.value=ed.siteId;f.d1.value=lci(dt(ed.start));f.d2.value=lci(dt(ed.end));f.note.value=ed.note||'';$('#rp').hidden=true;$('#pc').hidden=false;$('#pt').textContent='Modifier un service';$('#ps').textContent='Enregistrer';f.scrollIntoView({behavior:'smooth'})}};
-  f.onsubmit=async e=>{e.preventDefault();const a=ag.find(u=>u.id==f.a.value),s=si.find(x=>x.id==f.s.value),b1=new Date(f.d1.value),b2=new Date(f.d2.value);
-    if(!a||!s)return toast('Choisissez un agent et un site');
+    if(d.pe){ed=L.find(x=>x.id==d.pe);[...f.querySelectorAll('input[name=a]')].forEach(c=>c.checked=c.value==ed.planAgent);f.s.value=ed.siteId;f.d1.value=lci(dt(ed.start));f.d2.value=lci(dt(ed.end));f.note.value=ed.note||'';$('#rp').hidden=true;$('#pc').hidden=false;$('#pt').textContent='Modifier un service';$('#ps').textContent='Enregistrer';f.scrollIntoView({behavior:'smooth'})}};
+  f.onsubmit=async e=>{e.preventDefault();const AG=[...f.querySelectorAll('input[name=a]')].filter(c=>c.checked).map(c=>ag.find(u=>u.id==c.value)).filter(Boolean),s=si.find(x=>x.id==f.s.value),b1=new Date(f.d1.value),b2=new Date(f.d2.value);
+    if(!AG.length||!s)return toast('Choisissez au moins un agent et un site');
     if(!(b2>b1))return toast('La fin doit être après le début');if(b2-b1>864e5)return toast('Un service ne peut pas dépasser 24 heures');
     const pas=ed?0:+f.rep.value,lim=pas?new Date(f.fin.value+'T23:59'):b1,T=[];
     if(isNaN(lim)||lim<b1)return toast('Vérifiez la date de fin de répétition');
     for(let i=0;;i++){const x=new Date(b1),y=new Date(b2);x.setDate(x.getDate()+i*pas);y.setDate(y.getDate()+i*pas);if(x>lim)break;T.push([x,y]);if(!pas)break;if(T.length>200)return toast('200 services maximum à la fois')}
-    const ov=T.filter(([x,y])=>L.some(p=>p.id!=ed?.id&&p.planAgent==a.id&&tm(p.start)<y&&tm(p.end)>x));
-    if(ov.length&&!confirm((a.name||a.id)+' a déjà un service à ce moment ('+ov.length+' fois). Ajouter quand même ?'))return;
-    if(!ed&&a.role!='admin'&&!(a.siteIds||[]).includes(s.id)&&!confirm((a.name||a.id)+' n\'est pas affecté au site '+s.name+'. Continuer ? (l\'affectation se fait dans Agents)'))return;
-    const b=writeBatch(db);T.forEach(([x,y])=>b.set(doc(db,'sitePlans',ed?ed.id:'planning_'+uid()),{planAgent:a.id,agentName:a.name||a.id,siteId:s.id,siteName:s.name,start:Timestamp.fromDate(x),planStart:Timestamp.fromDate(x),end:Timestamp.fromDate(y),note:f.note.value.trim(),by:me.id,at:serverTimestamp()}));
-    $('#ps').disabled=true;W(b.commit()).catch(()=>{});toast(T.length>1?T.length+' services ajoutés':ed?'Service modifié':'Service ajouté');setTimeout(()=>{if(cur=='pl')go('pl')},300)};
+    const occ=AG.filter(a=>T.some(([x,y])=>L.some(p=>p.id!=ed?.id&&p.planAgent==a.id&&tm(p.start)<y&&tm(p.end)>x)));
+    if(occ.length&&!confirm(occ.map(a=>a.name||a.id).join(', ')+' '+(occ.length>1?'ont':'a')+' déjà un service à ce moment. Ajouter quand même ?'))return;
+    const hors=AG.filter(a=>a.role!='admin'&&!(a.siteIds||[]).includes(s.id));
+    if(hors.length&&!confirm(hors.map(a=>a.name||a.id).join(', ')+(hors.length>1?' ne sont pas affectés':' n\'est pas affecté')+' au site '+s.name+'. Continuer ? (l\'affectation se fait dans Agents)'))return;
+    if(T.length*AG.length>400)return toast('400 services maximum à la fois');
+    const b=writeBatch(db);AG.forEach((a,k)=>T.forEach(([x,y])=>b.set(doc(db,'sitePlans',ed&&k==0?ed.id:'planning_'+uid()),{planAgent:a.id,agentName:a.name||a.id,siteId:s.id,siteName:s.name,start:Timestamp.fromDate(x),planStart:Timestamp.fromDate(x),end:Timestamp.fromDate(y),note:f.note.value.trim(),by:me.id,at:serverTimestamp()})));
+    $('#ps').disabled=true;W(b.commit()).catch(()=>{});toast(T.length*AG.length>1?T.length*AG.length+' services ajoutés ('+AG.length+' agent'+(AG.length>1?'s':'')+')':ed?'Service modifié':'Service ajouté');setTimeout(()=>{if(cur=='pl')go('pl')},300)};
 }
 // ---------- Rondes affichées dans la main courante ----------
 const RST={en_cours:'En cours',terminee:'Terminée',incomplete:'Incomplète'},rT1=r=>r.startedClient||r.startedAt,rT2=r=>r.endedClient||r.endedAt;
@@ -823,6 +841,7 @@ const SOS_FIN='091010',SOS_MENACE='091011';
 let unSos=null,sosW=null,sosT=0,sosFirst=true,sosAct=[],sosSnd=false,sosIv=null;
 const gmap=(a,b)=>`https://www.google.com/maps/search/?api=1&query=${a},${b}`;
 const sosHid=()=>localStorage.sl_sosh||'';
+const pcPos=r=>r.posSrc=='web'&&r.accuracy>50&&r.device&&!/Android|iPhone|iPad|Mobile/i.test(r.device);   // ordinateur : pas de GPS
 const ageTxt=t=>{const s=Math.round((Date.now()-tm(t))/1000);return s<5?'':s<60?'il y a '+s+' s':'il y a '+Math.round(s/60)+' min'};
 let sosAu=null;
 function sirenStop(){if(sosAu){sosAu.pause();sosAu=null}sosSnd=false;try{navigator.vibrate?.(0)}catch(e){}}
@@ -857,6 +876,7 @@ function sosTrack(id){   // position transmise pendant l'alerte uniquement : tou
       if(best&&n-best.t<12000&&a>Math.max(best.a*1.5,25))return;              // position bien moins précise qu'il y a quelques secondes (réseau au lieu du GPS) : ignorée
       if(sosT&&n-sosT<3000&&!(best&&a<best.a*0.6))return;                      // au plus toutes les 3 s, sauf si nettement plus précise
       const r=sosAct.find(x=>x.id==id);if(AND&&r&&r.posAt&&n-tm(r.posAt)<8000&&r.accuracy&&a>r.accuracy*1.3)return;   // l'appli a déjà envoyé mieux
+      if(!best&&a>60&&!/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent))toast('Position approximative (±'+Math.round(a)+' m) : un ordinateur n\'a pas de GPS. Utilisez le téléphone pour une position précise.');
       best={a,t:n};sosT=n;
       updateDoc(doc(db,'helpRequests',id),{lat:c.latitude,lng:c.longitude,accuracy:Math.max(1,Math.round(a)),posAt:Timestamp.now(),posSrc:'web',speed:c.speed!=null&&!isNaN(c.speed)?Math.round(c.speed*10)/10:null,heading:c.heading!=null&&!isNaN(c.heading)?Math.round(c.heading):null}).catch(()=>{})},
     e=>{if(e.code==1&&!sosHid())toast('Localisation refusée : l\'alerte est partie SANS position. Autorisez la localisation pour SecurLog.')},{enableHighAccuracy:true,maximumAge:0,timeout:20000});
@@ -905,9 +925,9 @@ function drawSos(){
   b.innerHTML=sosAct.filter(r=>!(r.agentId==me.id&&r.id==hid)).map(r=>{const m=r.agentId==me.id,p=r.lat!=null&&r.lng!=null,ag=r.posAt?ageTxt(r.posAt):null,mn=r.duress&&!m;
     return `<div class="card sosc${mn?' menace':''}" role=alert><b>${mn?`⚠️ ${esc(r.name||'Un agent')} est MENACÉ`:'🆘 '+(m?'Votre alerte est en cours : votre position est transmise':esc(r.name||'Un agent')+' est en danger')}</b>
       ${mn?`<div><b>Il a fait semblant d'annuler son alerte sous la contrainte${r.duressAt?' à '+hm(r.duressAt):''}.</b> Ne l'appelez pas : envoyez de l'aide.</div>`:''}<div>${r.siteName?esc(r.siteName)+' · ':''}alerte depuis ${hm(r.atClient||r.at)}</div>
-      <div class=m>${p?`Position ${ag?'reçue '+ag:'reçue à l\'instant'}${r.accuracy?' (±'+r.accuracy+' m)':''}`:'Position en attente…'}</div>
+      <div class=m>${p?`Position ${ag?'reçue '+ag:'reçue à l\'instant'}${r.accuracy?' (±'+r.accuracy+' m'+(r.accuracy>50?', approximative':'')+')':''}${pcPos(r)?' · envoyée depuis un ordinateur':''}`:'Position en attente…'}</div>
       ${m||me.role=='admin'?rfHtml(r,m):''}${!m&&me.role=='admin'?noHtml(r):''}${!m&&!(r.renforts&&r.renforts[me.id])&&r.indispos&&r.indispos[me.id]?'<div class=m style="margin-top:6px">✋ Vous avez indiqué ne pas pouvoir y aller.</div>':''}${!m&&r.renforts&&r.renforts[me.id]?`<div class=rfme>✅ Vous partez en renfort (depuis ${hm(r.renforts[me.id].at)})</div>`:''}
-      <div class=acts>${!m&&!(r.renforts&&r.renforts[me.id])?`<button class="d big" data-sosgo="${esc(r.id)}">🚨 J'y vais (renfort)</button>${r.indispos&&r.indispos[me.id]?'':`<button class="s" data-sosno="${esc(r.id)}">✋ Je ne peux pas y aller</button>`}`:''}${p?`<a class=btn href="${gmap(r.lat,r.lng)}" target=_blank rel=noopener>📍 Voir ${m?'ma':'sa'} position</a>`:''}${m?'':`<button class=d data-sosmap="${esc(r.id)}">🗺 Suivre en direct</button>`}${m||me.role=='admin'?`<button class="${m?'':'s'}" data-sosend="${esc(r.id)}" data-mine="${m?1:''}">${m?'✔ Je suis en sécurité':'Clôturer l\'alerte'}</button>`:''}</div></div>`}).join('');
+      <div class=acts>${!m&&!(r.renforts&&r.renforts[me.id])?`<button class="d big" data-sosgo="${esc(r.id)}">🚨 J'y vais (renfort)</button>${r.indispos&&r.indispos[me.id]?'':`<button class="s" data-sosno="${esc(r.id)}">✋ Je ne peux pas y aller</button>`}`:''}${m?(p?`<button class=s data-sosmap="${esc(r.id)}">🗺 Voir ma position</button>`:''):`<button class=d data-sosmap="${esc(r.id)}">🗺 Voir où il est (en direct)</button>`}${m||me.role=='admin'?`<button class="${m?'':'s'}" data-sosend="${esc(r.id)}" data-mine="${m?1:''}">${m?'✔ Je suis en sécurité':'Clôturer l\'alerte'}</button>`:''}</div></div>`}).join('');
   b.onclick=e=>{const g=e.target.closest('[data-sosgo]');if(g)return sosGo(g.dataset.sosgo);const no=e.target.closest('[data-sosno]');if(no)return sosNo(no.dataset.sosno);const y=e.target.closest('[data-sosmap]');if(y)return sosMap(y.dataset.sosmap);const x=e.target.closest('[data-sosend]');if(x)sosEnd(x.dataset.sosend,!!x.dataset.mine)};
   const f=document.getElementById('sosbtn');if(f)f.hidden=!!own&&!hid;sosMapUpd();
 }
@@ -939,10 +959,14 @@ async function sosMap(id){
   try{await lmap()}catch(e){return toast(e.message)}
   sosMapClose();
   const ov=document.createElement('div');ov.id='sosmapov';ov.className='sosmapov';
-  ov.innerHTML=`<div class=smh><b id=smt></b><button class=s id=smx>Fermer</button></div><div id=smp></div><div class=smf><span id=smi class=m></span><a class=btn id=smg target=_blank rel=noopener>🧭 Itinéraire</a></div>`;
+  ov.innerHTML=`<div class=smh><b id=smt></b><button class=s id=sml>🗺 Plan</button><button class=s id=smx>Fermer</button></div><div id=smp></div><div class=smf><span id=smi class=m></span></div>`;
   document.body.append(ov);
   const https=location.protocol=='https:',mp=L.map('smp',{zoomControl:true});
-  L.tileLayer(https?'https://tile.openstreetmap.org/{z}/{x}/{y}.png':'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:https?'© OpenStreetMap':'© Esri'}).addTo(mp);
+  const plan=L.tileLayer(https?'https://tile.openstreetmap.org/{z}/{x}/{y}.png':'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:19,attribution:https?'© OpenStreetMap':'© Esri'}),
+    sat=L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:19,attribution:'Images © Esri'}),
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:19,opacity:.8})]);
+  let vue=sat.addTo(mp);   // vue satellite par défaut : on voit les bâtiments, les parkings, les entrées
+  ov.querySelector('#sml').onclick=e=>{mp.removeLayer(vue);vue=(vue===sat?plan:sat).addTo(mp);e.target.textContent=vue===sat?'🗺 Plan':'🛰 Satellite'};
   mp.setView([43.3442,3.2158],13);
   const st={id,mp,mk:null,ci:null,tr:L.polyline([],{color:'#e5484d',weight:3,opacity:.7}).addTo(mp),me:null,first:true,wid:null};sosM=st;
   if(navigator.geolocation)st.wid=navigator.geolocation.watchPosition(p=>{if(sosM!==st)return;const c=[p.coords.latitude,p.coords.longitude];
@@ -958,13 +982,13 @@ function sosMapUpd(){
   if(r.lat==null||r.lng==null){inf.textContent='Position en attente…';return}
   const c=[r.lat,r.lng];
   if(!st.mk){st.mk=L.marker(c,{icon:L.divIcon({html:`<div class="ag sosag">${mn?'⚠️':'🆘'}</div>`,className:'',iconSize:[34,34],iconAnchor:[17,17]}),zIndexOffset:1000}).bindTooltip(r.name||'',{permanent:true,direction:'top',offset:[0,-16]}).addTo(st.mp);
-    st.ci=L.circle(c,{radius:r.accuracy||20,color:'#e5484d',weight:1,fillOpacity:.15}).addTo(st.mp)}
+    st.ci=L.circle(c,{radius:r.accuracy||20,color:'#ffd400',weight:2,fillOpacity:.12,dashArray:'6 4'}).bindTooltip('Zone où se trouve la personne').addTo(st.mp)}
   else{st.mk.setLatLng(c);st.ci.setLatLng(c).setRadius(r.accuracy||20)}
   const ll=st.tr.getLatLngs(),l=ll[ll.length-1];if(!l||l.lat!=c[0]||l.lng!=c[1])st.tr.addLatLng(c);   // trajet suivi depuis l'ouverture de la carte
-  if(st.first){st.first=false;st.mp.setView(c,18)}
-  const ag=r.posAt?ageTxt(r.posAt):'';let d='';if(st.me){const m=st.me.getLatLng();d=' · à '+fmtD(hv(m.lat,m.lng,c[0],c[1]))+' de vous'}
-  inf.textContent=`Position ${ag||'à l\'instant'}${r.accuracy?' (±'+r.accuracy+' m)':''}${d}`;
-  document.getElementById('smg').href=`https://www.google.com/maps/dir/?api=1&destination=${c[0]},${c[1]}`;
+  if(st.first){st.first=false;st.mp.setView(c,(r.accuracy||20)>80?17:19)}
+  const ag=r.posAt?ageTxt(r.posAt):'';let d='';if(st.me){const m=st.me.getLatLng();d=' · à '+fmtD(hv(m.lat,m.lng,c[0],c[1]))+' '+dir(brg(m.lat,m.lng,c[0],c[1]))+' de vous'}
+  const a=r.accuracy||0,q=!a?'':a<=15?' · très précise':a<=50?' · précise':' · approximative';
+  inf.textContent=`Position ${ag||'à l\'instant'}${a?' (±'+a+' m'+q+')':''}${d}${pcPos(r)?' ⚠️ envoyée depuis un ordinateur (pas de GPS)':''}`;
 }
 function sosMenace(r){   // alerte plein écran quand un collègue est menacé
   document.getElementById('sosmen')?.remove();const ov=document.createElement('div');ov.id='sosmen';ov.className='sosov';
