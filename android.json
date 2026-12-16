@@ -1,6 +1,6 @@
 {
-    "versionCode":  5,
-    "versionName":  "1.4",
+    "versionCode":  6,
+    "versionName":  "1.5",
     "url":  "https://joshuacanuperso-ops.github.io/securlog-simple/SecurLog.apk",
-    "notes":  "Mises à jour automatiques. Logique des alertes mise à jour depuis le site."
+    "notes":  "Position d\u0027alerte bien plus précise (localisation fusionnée + GPS, toutes les 2-3 s)."
 }
