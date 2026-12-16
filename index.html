@@ -635,8 +635,9 @@ const G={
   async ro(){
     const sites=await mySites();let rs=[];
     for(const s of sites)(await rows(query(collection(db,'rounds'),where('siteId','==',s.id),where('active','==',true)))).forEach(r=>rs.push({...r,siteName:s.name}));
-    $('#v').innerHTML=rs.map(r=>`<div class=card><b>${esc(r.name)}</b> <span class=m>${esc(r.siteName)} · ${r.qr===false?'sans QR code':'avec QR code'}</span><br><button data-r="${r.id}" data-s="${r.siteId}">Ouvrir</button></div>`).join('')||'<p class=m>Aucune ronde sur vos sites.</p>';
+    $('#v').innerHTML=(rs.some(r=>r.qr!==false)?`<button class=big id=sca>📷 Scanner un point</button><p class=m style="margin:4px 0 12px">La bonne ronde est trouvée toute seule.</p>`:'')+rs.map(r=>`<div class=card><b>${esc(r.name)}</b> <span class=m>${esc(r.siteName)} · ${r.qr===false?'sans QR code':'avec QR code'}</span><br><button data-r="${r.id}" data-s="${r.siteId}">Ouvrir</button></div>`).join('')||'<p class=m>Aucune ronde sur vos sites.</p>';
     $('#v').onclick=e=>e.target.dataset.r&&run(e.target.dataset.r,e.target.dataset.s);
+    if($('#sca'))$('#sca').onclick=()=>scan(null,r=>r?run(r.rid,r.sid):go('ro'));
   }
 };
 async function run(rid,sid){
@@ -660,13 +661,13 @@ async function run(rid,sid){
   if($('#mv'))$('#mv').onclick=async e=>{const cp=e.target.dataset.mv;if(!cp)return;$('#mv').querySelectorAll('button').forEach(b=>b.disabled=true);
     let tok;try{tok=(await getDoc(doc(db,'qrSecrets',cp))).data()?.token}catch(x){}
     if(!tok){toast('Point indisponible : reconnectez-vous à Internet puis réessayez');return run(rid,sid)}
-    await saveScan(id,rid,sid,cp,tok,true);run(rid,sid)};
-  if($('#sc'))$('#sc').onclick=()=>scan(id,rid,sid,cps,()=>run(rid,sid));
+    await saveScan(id,rid,sid,cp,tok,true,cps.find(c=>c.id==cp)?.name);run(rid,sid)};
+  if($('#sc'))$('#sc').onclick=()=>scan({id,rid,sid,cps,name:rd0.name||''},r=>r?run(r.rid,r.sid):run(rid,sid));
   if($('#en'))$('#en').onclick=()=>{const full=done.size>=cps.length;if(!full&&!confirm('Il reste '+(cps.length-done.size)+' point(s) à valider. Terminer quand même la ronde ?'))return;
     W(updateDoc(doc(db,'runs',id),{status:full?'terminee':'incomplete',pointsDone:done.size,pointsTotal:cps.length,endedClient:Timestamp.fromDate(pickT('#hr',dep)),endedAt:serverTimestamp()}));delete runs[rk];localStorage.sl_runs=JSON.stringify(runs);
     toast(full?'Ronde terminée':'Ronde clôturée (incomplète)');setTimeout(()=>go('ro'),150)};
 }
-async function scan(id,rid,sid,cps,done){
+async function scan(cur,done){
   const JSQR='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
   let read,bd=null;
   try{if('BarcodeDetector' in window&&(await BarcodeDetector.getSupportedFormats()).includes('qr_code'))bd=new BarcodeDetector({formats:['qr_code']})}catch(e){}
@@ -685,19 +686,38 @@ async function scan(id,rid,sid,cps,done){
   const stop=()=>{on=false;st.getTracks().forEach(t=>t.stop());o.remove()};o.querySelector('button').onclick=stop;
   while(on){
     try{const raw=await read(v);
-      if(raw){stop();await onTok(id,rid,sid,cps,raw);return done()}}catch(e){}
+      if(raw){stop();let r=null;try{r=await onTok(cur,raw)}catch(x){toast('Erreur pendant l\'enregistrement du passage : réessayez')}return done(r)}}catch(e){}
     await new Promise(r=>setTimeout(r,300));
   }
 }
-async function onTok(id,rid,sid,cps,raw){
-  const m=/^SL1:([A-Za-z0-9-]+)\.([0-9a-f]{48})$/.exec(raw);
-  if(!m)return toast('QR code non reconnu');
-  const [,cp,tok]=m;if(!cps.find(c=>c.id==cp))return toast("Ce QR code n'appartient pas à cette ronde");
-  return saveScan(id,rid,sid,cp,tok,false);
+function askYes(titre,texte,oui){return new Promise(res=>{const ov=document.createElement('div');ov.className='sosov';
+  ov.innerHTML=`<div class=card role=dialog><h3 style="margin-top:0">${esc(titre)}</h3><p>${texte}</p><button class=big id=ayo>${esc(oui)}</button><button class="s big" id=ayn style="margin-top:10px">Annuler</button></div>`;
+  document.body.append(ov);ov.querySelector('#ayo').onclick=()=>{ov.remove();res(true)};ov.querySelector('#ayn').onclick=()=>{ov.remove();res(false)}})}
+// QR code scanné : valide le point dans la ronde en cours, ou trouve tout seul la bonne ronde
+async function onTok(cur,raw){
+  const m=/^SL1:([A-Za-z0-9-]+)\.([0-9a-f]{48})$/.exec(String(raw).trim());
+  if(!m){toast(/^https?:/i.test(raw)?'Ce QR code est un lien internet, pas un point de ronde SecurLog':'QR code non reconnu : ce n\'est pas un point de ronde SecurLog');return null}
+  const [,cp,tok]=m;
+  const p0=cur&&cur.cps.find(c=>c.id==cp);if(p0){await saveScan(cur.id,cur.rid,cur.sid,cp,tok,false,p0.name);return {rid:cur.rid,sid:cur.sid}}
+  let c,r;try{c=await getDoc(doc(db,'checkpoints',cp))}catch(e){toast('Vérification impossible : connectez-vous à Internet puis rescannez');return null}
+  if(!c.exists()){toast('Ce QR code correspond à un point supprimé : un administrateur doit réimprimer les QR codes de la ronde');return null}
+  c={id:c.id,...c.data()};
+  if(c.active===false){toast('Le point « '+(c.name||'')+' » est désactivé par un administrateur');return null}
+  try{r=await getDoc(doc(db,'rounds',c.roundId))}catch(e){}
+  if(!r||!r.exists()){toast('Ce QR code appartient à une ronde supprimée');return null}
+  r={id:r.id,...r.data()};if(r.active===false){toast('La ronde « '+(r.name||'')+' » est désactivée');return null}
+  let sn='';try{sn=(await getDoc(doc(db,'sites',c.siteId))).data()?.name||''}catch(e){}
+  const ok=!cur||await askYes('Point d\'une autre ronde',`Ce QR code est le point <b>« ${esc(c.name||'')} »</b> de la ronde <b>« ${esc(r.name||'')} »</b>${sn?' (site '+esc(sn)+')':''}.${cur?` Vous êtes sur la ronde « ${esc(cur.name)} », qui reste ouverte.`:''}`,'Valider ce point dans « '+(r.name||'cette ronde')+' »');
+  if(!ok)return null;
+  const runs=JSON.parse(localStorage.sl_runs||'{}'),rk=me.id+'|'+r.id;let id=runs[rk];
+  if(id)try{const x=(await getDoc(doc(db,'runs',id))).data();if(!x||x.status!='en_cours')id=null}catch(e){}
+  if(!id){id=uid();runs[rk]=id;localStorage.sl_runs=JSON.stringify(runs);
+    W(setDoc(doc(db,'runs',id),{roundId:r.id,siteId:c.siteId,agentId:me.id,agentName:me.name||'',status:'en_cours',roundName:r.name||'',startedClient:Timestamp.now(),startedAt:serverTimestamp(),endedAt:null}));toast('Ronde « '+(r.name||'')+' » démarrée')}
+  await saveScan(id,r.id,c.siteId,cp,tok,false,c.name);return {rid:r.id,sid:c.siteId};
 }
-async function saveScan(id,rid,sid,cp,tok,manual){
+async function saveScan(id,rid,sid,cp,tok,manual,pname){
   const c=await pos();
-  const p=setDoc(doc(db,'scans',id+'_'+cp),{runId:id,checkpointId:cp,roundId:rid,siteId:sid,agentId:me.id,agentName:me.name||'',token:tok,manual,pointName:cps.find(x=>x.id==cp)?.name||'',scannedAt:Timestamp.now(),receivedAt:serverTimestamp(),wasOffline:!navigator.onLine,
+  const p=setDoc(doc(db,'scans',id+'_'+cp),{runId:id,checkpointId:cp,roundId:rid,siteId:sid,agentId:me.id,agentName:me.name||'',token:tok,manual,pointName:pname||'',scannedAt:Timestamp.now(),receivedAt:serverTimestamp(),wasOffline:!navigator.onLine,
     lat:c?.latitude??null,lng:c?.longitude??null,accuracy:c?.accuracy??null,anomaly:$('#an')?.checked||false,note:$('#nt')?.value||null});
   p.catch(e=>{if(e.code=='permission-denied')toast(manual?'Validation refusée : point déjà validé ou ronde passée avec QR code':'Scan refusé par le serveur : QR invalide, désactivé ou point déjà validé')});
   const r=await Promise.race([p.then(()=>'ok',()=>'ko'),new Promise(r=>setTimeout(()=>r('later'),2500))]);
