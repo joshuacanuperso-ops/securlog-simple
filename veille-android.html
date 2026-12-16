@@ -1,0 +1,56 @@
+<!doctype html><meta charset=utf-8><title>SecurLog veille</title>
+<script type="module">
+// Page invisible lancée par l'application Android : écoute le cloud SecurLog (Firestore) même application fermée.
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
+import {initializeFirestore,connectFirestoreEmulator,collection,query,where,onSnapshot,doc,updateDoc,Timestamp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+const N=window.SLN,log=m=>{try{N.log(String(m))}catch(e){}};
+const CFG={apiKey:"AIzaSyAFyA-8QK5zgY4UtcUCbZmvBj7aFKKx6yE",authDomain:"securlog-v2.firebaseapp.com",projectId:"securlog-v2",storageBucket:"securlog-v2.firebasestorage.app",messagingSenderId:"1053944689593",appId:"1:1053944689593:web:fb9d2b206d315bf4d4fc68"};
+const me=JSON.parse(N.user()||'null');
+const J=k=>{try{return JSON.parse(N.get(k)||'{}')}catch(e){return{}}},P=(k,v)=>N.set(k,JSON.stringify(v));
+const dt=v=>v?.toDate?v.toDate():v?.seconds!=null?new Date(v.seconds*1000):v?new Date(v):null;
+const hm=d=>d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+if(me){
+  const EMU=N.emu();   // vide dans l'application normale (version de test seulement : base locale)
+  const db=initializeFirestore(initializeApp(EMU?{...CFG,projectId:'demo-securlog'}:CFG,'veille'),{experimentalAutoDetectLongPolling:true});
+  if(EMU)connectFirestoreEmulator(db,EMU.split(':')[0],+EMU.split(':')[1]);
+  // position envoyée par l'appli pendant une alerte de l'utilisateur (même écran verrouillé)
+  window.slRenfort=id=>updateDoc(doc(db,'helpRequests',id),{['renforts.'+me.id]:{name:me.name||me.id,role:me.role||'agent',at:Timestamp.now(),via:'notification'}}).catch(e=>log('renfort '+e.code));
+  window.slIndispo=id=>updateDoc(doc(db,'helpRequests',id),{['indispos.'+me.id]:{name:me.name||me.id,role:me.role||'agent',at:Timestamp.now(),via:'notification'}}).catch(e=>log('indispo '+e.code));
+  window.slPos=(id,la,lo,ac)=>updateDoc(doc(db,'helpRequests',id),{lat:la,lng:lo,accuracy:Math.round(ac),posAt:Timestamp.now()}).catch(e=>log('pos '+e.code));
+
+  // 1. Alertes danger / menace : tous les agents et administrateurs
+  let first=true;
+  onSnapshot(query(collection(db,'helpRequests'),where('status','==','sos')),s=>{
+    const vu=J('vu'),n=Date.now(),act=new Set();
+    s.docs.forEach(d=>{const r=d.data(),id=d.id;act.add(id);if(r.agentId==me.id)return;const nm=r.name||'Un agent',rf=r.renforts||{},parti=!!rf[me.id],non=!!(r.indispos||{})[me.id];   // l'agent en alerte (même menacé) n'est jamais prévenu des renforts
+      if(parti&&!vu[id+'-p']){vu[id+'-p']=n;N.annuler('sos'+id);N.annuler('sos'+id+'-m')}
+      if(non&&!vu[id+'-n']){vu[id+'-n']=n;N.annuler('sos'+id)}   // « Je ne peux pas y aller » (ici ou sur un autre appareil)   // « J'y vais » (ici ou sur un autre appareil) : la sonnerie s'arrête
+      if(r.duress&&!vu[id+'-m']){vu[id+'-m']=vu[id]=n;N.annuler('sos'+id);N.notifier('sos'+id+'-m','⚠️ '+nm+' est MENACÉ',"Il a fait semblant d'annuler son alerte sous la contrainte. Ne l'appelez pas : envoyez de l'aide."+(r.siteName?' · '+r.siteName:''),parti?'menace1':'menace')}
+      else if(!vu[id]){vu[id]=n;if(!parti&&!non)N.notifier('sos'+id,'🆘 '+nm+' est en danger',(r.siteName?r.siteName+' · ':'')+'Touchez pour voir sa position','alarme')}
+      if(me.role=='admin')for(const u in rf){const k=id+'-r-'+u;if(vu[k])continue;vu[k]=n;
+        if(!first&&u!=me.id)N.notifier('rf'+id+u,'🚨 '+(rf[u].name||u)+' part en renfort','auprès de '+nm+(r.siteName?' · '+r.siteName:''),'info')}});
+    s.docChanges().forEach(c=>{if(c.type!='removed')return;const id=c.doc.id,r=c.doc.data();N.annuler('sos'+id);N.annuler('sos'+id+'-m');
+      if(!first&&r.agentId!=me.id)N.notifier('fin'+id,'✔ Fin d\'alerte','Fin d\'alerte pour '+(r.name||'un agent'),'info')});
+    const own=N.sos();if(own&&!s.metadata.fromCache&&!act.has(own))N.sosFini();
+    for(const k in vu)if(n-vu[k]>7*864e5)delete vu[k];P('vu',vu);first=false;
+  },e=>log('sos '+e.code));
+
+  // 2. Demandes d'aide à la connexion : administrateurs
+  if(me.role=='admin')onSnapshot(query(collection(db,'helpRequests'),where('status','==','ouvert')),s=>{
+    const vh=J('vh'),n=Date.now();
+    s.docs.forEach(d=>{if(vh[d.id])return;vh[d.id]=n;const r=d.data();N.notifier('aide'+d.id,'🆘 Demande d\'aide : '+(r.name||r.login||'un agent'),r.message||r.reason||'Un agent n\'arrive pas à se connecter','aide')});
+    s.docChanges().forEach(c=>{if(c.type=='removed')N.annuler('aide'+c.doc.id)});
+    for(const k in vh)if(n-vh[k]>30*864e5)delete vh[k];P('vh',vh);
+  },e=>log('aide '+e.code));
+
+  // 3. Planning de l'utilisateur : rappel 10 minutes avant chaque service
+  onSnapshot(query(collection(db,'sitePlans'),where('planAgent','==',me.id)),s=>{
+    const n=Date.now(),l=[];
+    s.docs.forEach(d=>{const p=d.data(),st=dt(p.start)||dt(p.planStart);if(!st||+st<=n)return;
+      const t=Math.max(+st-10*60000,n+3000),mn=Math.round((+st-t)/60000);
+      l.push({id:d.id,debut:+st,t,titre:'Votre service commence dans '+mn+' minute'+(mn>1?'s':''),texte:(p.siteName||'Service')+' · début à '+hm(st)+(p.note?' · '+p.note:'')})});
+    N.plan(JSON.stringify(l));
+  },e=>log('plan '+e.code));
+  log('veille active pour '+me.id+' (logique du site)');
+}
+</script>
