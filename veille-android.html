@@ -16,7 +16,7 @@ if(me){
   // position envoyée par l'appli pendant une alerte de l'utilisateur (même écran verrouillé)
   window.slRenfort=id=>updateDoc(doc(db,'helpRequests',id),{['renforts.'+me.id]:{name:me.name||me.id,role:me.role||'agent',at:Timestamp.now(),via:'notification'}}).catch(e=>log('renfort '+e.code));
   window.slIndispo=id=>updateDoc(doc(db,'helpRequests',id),{['indispos.'+me.id]:{name:me.name||me.id,role:me.role||'agent',at:Timestamp.now(),via:'notification'}}).catch(e=>log('indispo '+e.code));
-  window.slPos=(id,la,lo,ac)=>updateDoc(doc(db,'helpRequests',id),{lat:la,lng:lo,accuracy:Math.round(ac),posAt:Timestamp.now()}).catch(e=>log('pos '+e.code));
+  window.slPos=(id,la,lo,ac,src,sp,hd)=>updateDoc(doc(db,'helpRequests',id),{lat:la,lng:lo,accuracy:Math.max(1,Math.round(ac)),posAt:Timestamp.now(),posSrc:src||'appli',speed:sp>=0?Math.round(sp*10)/10:null,heading:hd>=0?Math.round(hd):null}).catch(e=>log('pos '+e.code));
 
   // 1. Alertes danger / menace : tous les agents et administrateurs
   let first=true;

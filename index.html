@@ -823,6 +823,7 @@ const SOS_FIN='091010',SOS_MENACE='091011';
 let unSos=null,sosW=null,sosT=0,sosFirst=true,sosAct=[],sosSnd=false,sosIv=null;
 const gmap=(a,b)=>`https://www.google.com/maps/search/?api=1&query=${a},${b}`;
 const sosHid=()=>localStorage.sl_sosh||'';
+const ageTxt=t=>{const s=Math.round((Date.now()-tm(t))/1000);return s<5?'':s<60?'il y a '+s+' s':'il y a '+Math.round(s/60)+' min'};
 let sosAu=null;
 function sirenStop(){if(sosAu){sosAu.pause();sosAu=null}sosSnd=false;try{navigator.vibrate?.(0)}catch(e){}}
 function siren(){if(sosSnd)return;sosSnd=true;
@@ -850,10 +851,14 @@ function sosSend(){
   rows(query(collection(db,'shifts'),where('agentId','==',me.id),where('endedAt','==',null))).then(s=>{if(s[0])updateDoc(doc(db,'helpRequests',id),{siteName:s[0].siteName||null}).catch(()=>{})}).catch(()=>{});
   drawSos();
 }
-function sosTrack(id){   // position transmise pendant l'alerte uniquement (toutes les 15 s, application ouverte)
-  if(sosW!=null||!navigator.geolocation)return;let first=true;
-  sosW=navigator.geolocation.watchPosition(p=>{if(!first&&Date.now()-sosT<15000)return;first=false;sosT=Date.now();const c=p.coords;
-      updateDoc(doc(db,'helpRequests',id),{lat:c.latitude,lng:c.longitude,accuracy:Math.round(c.accuracy),posAt:Timestamp.now()}).catch(()=>{})},
+function sosTrack(id){   // position transmise pendant l'alerte uniquement : toutes les 3 s, en gardant toujours la plus précise
+  if(sosW!=null||!navigator.geolocation)return;let best=null;sosT=0;
+  sosW=navigator.geolocation.watchPosition(p=>{const c=p.coords,a=c.accuracy||9999,n=Date.now();
+      if(best&&n-best.t<12000&&a>Math.max(best.a*1.5,25))return;              // position bien moins précise qu'il y a quelques secondes (réseau au lieu du GPS) : ignorée
+      if(sosT&&n-sosT<3000&&!(best&&a<best.a*0.6))return;                      // au plus toutes les 3 s, sauf si nettement plus précise
+      const r=sosAct.find(x=>x.id==id);if(AND&&r&&r.posAt&&n-tm(r.posAt)<8000&&r.accuracy&&a>r.accuracy*1.3)return;   // l'appli a déjà envoyé mieux
+      best={a,t:n};sosT=n;
+      updateDoc(doc(db,'helpRequests',id),{lat:c.latitude,lng:c.longitude,accuracy:Math.max(1,Math.round(a)),posAt:Timestamp.now(),posSrc:'web',speed:c.speed!=null&&!isNaN(c.speed)?Math.round(c.speed*10)/10:null,heading:c.heading!=null&&!isNaN(c.heading)?Math.round(c.heading):null}).catch(()=>{})},
     e=>{if(e.code==1&&!sosHid())toast('Localisation refusée : l\'alerte est partie SANS position. Autorisez la localisation pour SecurLog.')},{enableHighAccuracy:true,maximumAge:0,timeout:20000});
 }
 const rfL=r=>Object.entries(r.renforts||{}).map(([k,v])=>({id:k,...v})).sort((a,b)=>tm(a.at)-tm(b.at));
@@ -897,10 +902,10 @@ async function alertSos(r,menace){
 }
 function drawSos(){
   const b=document.getElementById('sosb');if(!b||!me)return;const own=localStorage.sl_sos,hid=sosHid();
-  b.innerHTML=sosAct.filter(r=>!(r.agentId==me.id&&r.id==hid)).map(r=>{const m=r.agentId==me.id,p=r.lat!=null&&r.lng!=null,ag=r.posAt?Math.round((Date.now()-tm(r.posAt))/60000):null,mn=r.duress&&!m;
+  b.innerHTML=sosAct.filter(r=>!(r.agentId==me.id&&r.id==hid)).map(r=>{const m=r.agentId==me.id,p=r.lat!=null&&r.lng!=null,ag=r.posAt?ageTxt(r.posAt):null,mn=r.duress&&!m;
     return `<div class="card sosc${mn?' menace':''}" role=alert><b>${mn?`⚠️ ${esc(r.name||'Un agent')} est MENACÉ`:'🆘 '+(m?'Votre alerte est en cours : votre position est transmise':esc(r.name||'Un agent')+' est en danger')}</b>
       ${mn?`<div><b>Il a fait semblant d'annuler son alerte sous la contrainte${r.duressAt?' à '+hm(r.duressAt):''}.</b> Ne l'appelez pas : envoyez de l'aide.</div>`:''}<div>${r.siteName?esc(r.siteName)+' · ':''}alerte depuis ${hm(r.atClient||r.at)}</div>
-      <div class=m>${p?`Position ${ag?'reçue il y a '+ag+' min':'reçue à l\'instant'}${r.accuracy?' (±'+r.accuracy+' m)':''}`:'Position en attente…'}</div>
+      <div class=m>${p?`Position ${ag?'reçue '+ag:'reçue à l\'instant'}${r.accuracy?' (±'+r.accuracy+' m)':''}`:'Position en attente…'}</div>
       ${m||me.role=='admin'?rfHtml(r,m):''}${!m&&me.role=='admin'?noHtml(r):''}${!m&&!(r.renforts&&r.renforts[me.id])&&r.indispos&&r.indispos[me.id]?'<div class=m style="margin-top:6px">✋ Vous avez indiqué ne pas pouvoir y aller.</div>':''}${!m&&r.renforts&&r.renforts[me.id]?`<div class=rfme>✅ Vous partez en renfort (depuis ${hm(r.renforts[me.id].at)})</div>`:''}
       <div class=acts>${!m&&!(r.renforts&&r.renforts[me.id])?`<button class="d big" data-sosgo="${esc(r.id)}">🚨 J'y vais (renfort)</button>${r.indispos&&r.indispos[me.id]?'':`<button class="s" data-sosno="${esc(r.id)}">✋ Je ne peux pas y aller</button>`}`:''}${p?`<a class=btn href="${gmap(r.lat,r.lng)}" target=_blank rel=noopener>📍 Voir ${m?'ma':'sa'} position</a>`:''}${m?'':`<button class=d data-sosmap="${esc(r.id)}">🗺 Suivre en direct</button>`}${m||me.role=='admin'?`<button class="${m?'':'s'}" data-sosend="${esc(r.id)}" data-mine="${m?1:''}">${m?'✔ Je suis en sécurité':'Clôturer l\'alerte'}</button>`:''}</div></div>`}).join('');
   b.onclick=e=>{const g=e.target.closest('[data-sosgo]');if(g)return sosGo(g.dataset.sosgo);const no=e.target.closest('[data-sosno]');if(no)return sosNo(no.dataset.sosno);const y=e.target.closest('[data-sosmap]');if(y)return sosMap(y.dataset.sosmap);const x=e.target.closest('[data-sosend]');if(x)sosEnd(x.dataset.sosend,!!x.dataset.mine)};
@@ -924,7 +929,7 @@ function watchSos(){
     const own=localStorage.sl_sos;if(own&&s.metadata&&!s.metadata.fromCache&&!sosAct.some(r=>r.id==own)){const h=sosHid();sosStop();if(!h)toast('Votre alerte a été clôturée')}
     sosFirst=false;drawSos();
   },()=>{});
-  if(!sosIv)sosIv=setInterval(drawSos,30000);
+  if(!sosIv)sosIv=setInterval(()=>{if(sosAct.length)drawSos()},5000);
 }
 
 // Carte en direct d'un agent en alerte : accessible à TOUS (agents et admins), se met à jour toute seule
@@ -956,9 +961,9 @@ function sosMapUpd(){
     st.ci=L.circle(c,{radius:r.accuracy||20,color:'#e5484d',weight:1,fillOpacity:.15}).addTo(st.mp)}
   else{st.mk.setLatLng(c);st.ci.setLatLng(c).setRadius(r.accuracy||20)}
   const ll=st.tr.getLatLngs(),l=ll[ll.length-1];if(!l||l.lat!=c[0]||l.lng!=c[1])st.tr.addLatLng(c);   // trajet suivi depuis l'ouverture de la carte
-  if(st.first){st.first=false;st.mp.setView(c,17)}
-  const ag=r.posAt?Math.round((Date.now()-tm(r.posAt))/60000):0;let d='';if(st.me){const m=st.me.getLatLng();d=' · à '+fmtD(hv(m.lat,m.lng,c[0],c[1]))+' de vous'}
-  inf.textContent=`Position ${ag?'il y a '+ag+' min':'à l\'instant'}${r.accuracy?' (±'+r.accuracy+' m)':''}${d}`;
+  if(st.first){st.first=false;st.mp.setView(c,18)}
+  const ag=r.posAt?ageTxt(r.posAt):'';let d='';if(st.me){const m=st.me.getLatLng();d=' · à '+fmtD(hv(m.lat,m.lng,c[0],c[1]))+' de vous'}
+  inf.textContent=`Position ${ag||'à l\'instant'}${r.accuracy?' (±'+r.accuracy+' m)':''}${d}`;
   document.getElementById('smg').href=`https://www.google.com/maps/dir/?api=1&destination=${c[0]},${c[1]}`;
 }
 function sosMenace(r){   // alerte plein écran quand un collègue est menacé
