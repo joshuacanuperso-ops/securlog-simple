@@ -795,7 +795,7 @@ async function adminPlan(){
   const L=al.filter(p=>tm(p.end)>Date.now()).sort((a,b)=>tm(a.start)-tm(b.start));let ed=null,fa='';
   const d1=new Date(t0.getTime());d1.setDate(d1.getDate()+1);d1.setHours(8);const d2=new Date(d1);d2.setHours(16);
   $('#v').innerHTML=`<h2 class=vt>Planning</h2><form id=f class=card><h3 id=pt>Ajouter un service</h3>${ag.length&&si.length?`<label class=m>Site<select name=s required>${opt(si.map(s=>[s.id,s.name]))}</select></label><fieldset class=agl><legend class=m>Agent(s) : cochez-en un ou plusieurs</legend>${ag.map(u=>`<label><input type=checkbox name=a value="${esc(u.id)}"> ${esc(u.name||u.id)}</label>`).join('')}</fieldset>
-    <div class=r><label class=m>Début<input type=datetime-local name=d1 value="${lci(d1)}" required></label><label class=m>Fin<input type=datetime-local name=d2 value="${lci(d2)}" required></label></div>
+    <div class=r><label class=m>Début<input type=datetime-local name=d1 value="${lci(d1)}" required></label><label class=m>Fin<input type=datetime-local name=d2 value="${lci(d2)}" required></label></div><button type=button class=s id=pveille>↺ Mêmes horaires que la veille</button>
     <input name=note maxlength=200 placeholder="Poste ou consigne (facultatif)" aria-label="Poste ou consigne">
     <div class=r id=rp><label class=m>Répéter<select name=rep><option value=0>Une seule fois</option><option value=1>Tous les jours</option><option value=7>Toutes les semaines</option></select></label><label class=m>Jusqu'au (inclus)<input type=date name=fin value="${lci(new Date(d1.getTime()+27*864e5)).slice(0,10)}"></label></div>
     <button id=ps>Ajouter au planning</button><button type=button class=s id=pc hidden>Annuler la modification</button>`:'<p class=w>Créez d\'abord un site et un agent.</p>'}</form>
@@ -804,6 +804,14 @@ async function adminPlan(){
   $('#pf').onchange=e=>{fa=e.target.value;draw()};
   $('#apdf').onclick=()=>{const a=ag.find(u=>u.id==fa);planPdf(L.filter(p=>!fa||p.planAgent==fa),a?'Planning de '+(a.name||a.id):'Planning de tous les agents',!a,'planning-'+(a?(a.name||a.id).replace(/[^\w-]+/g,'_'):'tous-les-agents')+'.pdf')};
   const f=$('#f');if(!$('#ps'))return;
+  $('#pveille').onclick=()=>{   // reprend les horaires du service de la veille (même agent, sinon même site, sinon n'importe lequel)
+    const j=new Date(f.d1.value);if(isNaN(j))return toast('Choisissez d\'abord le jour du début');
+    const v=new Date(j);v.setDate(v.getDate()-1);v.setHours(0,0,0,0);const v2=new Date(v);v2.setDate(v2.getDate()+1);
+    const ids=[...f.querySelectorAll('input[name=a]')].filter(c=>c.checked).map(c=>c.value);
+    const veille=al.filter(p=>tm(p.start)>=+v&&tm(p.start)<+v2),pick=veille.find(p=>ids.includes(p.planAgent))||veille.find(p=>p.siteId==f.s.value)||veille[0];
+    if(!pick)return toast('Aucun service la veille ('+v.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})+')');
+    const a=dt(pick.start),b1=new Date(j);b1.setHours(a.getHours(),a.getMinutes(),0,0);const b2=new Date(+b1+(tm(pick.end)-tm(pick.start)));
+    f.d1.value=lci(b1);f.d2.value=lci(b2);toast('Horaires de la veille repris : '+creneau({start:b1,end:b2}))};
   $('#pc').onclick=()=>go('pl');
   $('#pl').onclick=async e=>{const d=e.target.dataset;
     if(d.pd){const p=L.find(x=>x.id==d.pd);if(!confirm('Retirer le service de '+p.agentName+' du '+jl(p.start)+' ?'))return;try{await W(deleteDoc(doc(db,'sitePlans',d.pd)));toast('Service retiré');go('pl')}catch(x){}}

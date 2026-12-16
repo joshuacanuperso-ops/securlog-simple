@@ -25,7 +25,7 @@ if(me){
     s.docs.forEach(d=>{const r=d.data(),id=d.id;act.add(id);if(r.agentId==me.id)return;const nm=r.name||'Un agent',rf=r.renforts||{},parti=!!rf[me.id],non=!!(r.indispos||{})[me.id];   // l'agent en alerte (même menacé) n'est jamais prévenu des renforts
       if(parti&&!vu[id+'-p']){vu[id+'-p']=n;N.annuler('sos'+id);N.annuler('sos'+id+'-m')}
       if(non&&!vu[id+'-n']){vu[id+'-n']=n;N.annuler('sos'+id)}   // « Je ne peux pas y aller » (ici ou sur un autre appareil)   // « J'y vais » (ici ou sur un autre appareil) : la sonnerie s'arrête
-      if(r.duress&&!vu[id+'-m']){vu[id+'-m']=vu[id]=n;N.annuler('sos'+id);N.notifier('sos'+id+'-m','⚠️ '+nm+' est MENACÉ',"Il a fait semblant d'annuler son alerte sous la contrainte. Ne l'appelez pas : envoyez de l'aide."+(r.siteName?' · '+r.siteName:''),parti?'menace1':'menace')}
+      if(r.duress&&!vu[id+'-m']){vu[id+'-m']=vu[id]=n;N.annuler('sos'+id);N.notifier('sos'+id+'-m','⚠️ '+nm+' est MENACÉ',"Il a fait semblant d'annuler son alerte sous la contrainte. Ne l'appelez pas : envoyez de l'aide."+(r.siteName?' · '+r.siteName:''),'menace')   // sonne et vibre à fond, même pour ceux déjà en route}
       else if(!vu[id]){vu[id]=n;if(!parti&&!non)N.notifier('sos'+id,'🆘 '+nm+' est en danger',(r.siteName?r.siteName+' · ':'')+'Touchez pour voir sa position','alarme')}
       if(me.role=='admin')for(const u in rf){const k=id+'-r-'+u;if(vu[k])continue;vu[k]=n;
         if(!first&&u!=me.id)N.notifier('rf'+id+u,'🚨 '+(rf[u].name||u)+' part en renfort','auprès de '+nm+(r.siteName?' · '+r.siteName:''),'info')}});
